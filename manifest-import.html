@@ -412,6 +412,8 @@ CTRAuth.requireRole('office', 'index.html');
 let ships = [];
 let consignees = [];
 let locations = [];
+let exportGroups = [];
+let exportGroupMembers = [];
 let uploadedRows = null;
 let nColumnTestRows = [];
 let manifestByLocation = {};
@@ -450,7 +452,7 @@ function mapContainerTypeForManifest(rawType) {
 
 async function init() {
   try {
-    const [shipsRes, consigneesRes, locationsRes] = await Promise.all([
+    const [shipsRes, consigneesRes, locationsRes, exportGroupsRes, exportGroupMembersRes] = await Promise.all([
       fetch(`${SB_URL}/rest/v1/ships?select=*&order=ship_name.asc`, {
         headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
       }),
@@ -459,11 +461,15 @@ async function init() {
       }),
       fetch(`${SB_URL}/rest/v1/locations?select=location_code,location_display_name,g19_transfer_text,unloading_method&order=location_code.asc`, {
         headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
-      })
+      }),
+      fetch(`${SB_URL}/rest/v1/consignee_export_groups?select=*&order=sort_order.asc`, { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY } }),
+      fetch(`${SB_URL}/rest/v1/consignee_export_group_members?select=*&order=sort_order.asc`, { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY } })
     ]);
     ships = await shipsRes.json();
     consignees = await consigneesRes.json();
     locations = await locationsRes.json();
+    exportGroups = exportGroupsRes.ok ? await exportGroupsRes.json() : [];
+    exportGroupMembers = exportGroupMembersRes.ok ? await exportGroupMembersRes.json() : [];
     if (!Array.isArray(locations)) throw new Error('卸存地主檔載入失敗');
 
     const sel = document.getElementById('f-ship-select');
@@ -1242,6 +1248,7 @@ function generatePreview() {
       consigneeName,
       // 艙單顯示用的正式收貨人名稱；比對時仍保留 Excel 原始收貨人名稱。
       matchedDbConsigneeName: match.name || '',
+      matchedDbConsigneeId: match.id || '',
       consigneeShort: match.short_name || '', consigneeInfo,
       chineseName: match.chinese_name || '', contactInfo: match.contact_info || '',
       taxId: match.tax_id || '',
@@ -1271,9 +1278,14 @@ function generatePreview() {
     return;
   }
 
-  // 每個卸存地內部依艙號排序
+  // 每個卸存地先依收貨人分組，確保同一家收貨人的資料連續排列；
+  // 同一家內再依原艙號排序。艙號值本身不會被重新編號或改寫。
   Object.values(manifestByLocation).forEach(loc => {
-    loc.items.sort((a, b) => a.sealNo - b.sealNo);
+    loc.items.sort((a, b) => {
+      const an = normalizeConsigneeName(a.matchedDbConsigneeName || a.consigneeName);
+      const bn = normalizeConsigneeName(b.matchedDbConsigneeName || b.consigneeName);
+      return an.localeCompare(bn) || String(a.sealNo ?? '').localeCompare(String(b.sealNo ?? ''), undefined, {numeric:true});
+    });
   });
 
   // 儲存共用資訊
@@ -1558,10 +1570,10 @@ async function renderExcelStyleView() {
   不讓 ExcelJS 重新序列化整本活頁簿，因此其它工作表的 XML、格式、列印設定等
   都保持原樣，也避免 Excel 開啟時出現「已修復儲存格資訊」的警告。
 */
-async function buildManifestXlsx(loc) {
+async function buildManifestXlsx(loc, itemsOverride = null) {
   if (typeof JSZip === 'undefined') throw new Error('Excel 元件載入失敗，請重新整理頁面');
   const meta = window._manifestMeta;
-  const items = manifestByLocation[loc].items;
+  const items = Array.isArray(itemsOverride) ? itemsOverride : manifestByLocation[loc].items;
   const locationDisplayName = manifestByLocation[loc].locationDisplayName || loc;
 
   const response = await fetch(TEMPLATE_PATH, { cache: 'no-store' });
@@ -4031,18 +4043,54 @@ function backToEdit() {
 async function exportManifest() {
   const btnEl = document.querySelector('.btn-export');
   const originalText = btnEl.textContent;
-  btnEl.textContent = '匯出中…請稍候';
+  btnEl.textContent = '檢查分檔設定中…';
   btnEl.disabled = true;
   try {
     const meta = window._manifestMeta;
     const loc = currentLocationTab;
-    const outBuf = await buildManifestXlsx(loc);
-    const filename = `${meta.registration}艙單+准單+貨櫃清單+運送單(${loc}).xlsx`;
-    const blob = new Blob([outBuf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href=url; a.download=filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const configuredGroups = (exportGroups || []).filter(g => normalizeLocationCode(g.location_code) === normalizeLocationCode(loc));
+    if (!configuredGroups.length) {
+      const outBuf = await buildManifestXlsx(loc);
+      downloadManifestFile(outBuf, `${meta.registration}艙單+准單+貨櫃清單+運送單(${loc}).xlsx`);
+      return;
+    }
+
+    const locationItems = manifestByLocation[loc].items;
+    const groupMap = new Map();
+    configuredGroups.forEach(g => groupMap.set(g.id, []));
+    const membershipByConsignee = new Map();
+    (exportGroupMembers || []).forEach(m => {
+      if (groupMap.has(m.group_id)) membershipByConsignee.set(m.consignee_id, m.group_id);
+    });
+
+    const missing = new Set();
+    locationItems.forEach(item => {
+      const consigneeId = item.matchedDbConsigneeId;
+      const groupId = membershipByConsignee.get(consigneeId);
+      if (!groupId) missing.add(item.matchedDbConsigneeName || item.consigneeName || '（未知收貨人）');
+      else groupMap.get(groupId).push(item);
+    });
+    if (missing.size) {
+      const names = Array.from(missing).sort((a,b)=>a.localeCompare(b));
+      showError([
+        `卸存地「${loc}」沒有以下收貨人的分檔設定，因此無法產出檔案：`,
+        ...names.map(name => `<b>${escapeHtml(name)}</b>`),
+        '請至「收貨人分檔管理」設定群組後，再重新匯出。'
+      ]);
+      return;
+    }
+
+    const nonEmptyGroups = configuredGroups.filter(g => (groupMap.get(g.id) || []).length);
+    if (!nonEmptyGroups.length) throw new Error(`卸存地「${loc}」的分檔群組沒有任何符合的資料，無法產生檔案。`);
+    btnEl.textContent = '分檔匯出中…請稍候';
+    for (const group of nonEmptyGroups) {
+      const groupItems = groupMap.get(group.id);
+      const outBuf = await buildManifestXlsx(loc, groupItems);
+      const safeGroupName = String(group.group_name || '資料').replace(/[\\/:*?"<>|]/g, '_');
+      const filename = `${meta.registration}艙單+准單+貨櫃清單+運送單(${loc}-${safeGroupName}).xlsx`;
+      downloadManifestFile(outBuf, filename);
+      await new Promise(resolve => setTimeout(resolve, 350));
+    }
   } catch(err) {
     alert('匯出失敗：' + err.message);
     console.error(err);
@@ -4050,6 +4098,14 @@ async function exportManifest() {
     btnEl.textContent = originalText;
     btnEl.disabled = false;
   }
+}
+
+function downloadManifestFile(outBuf, filename) {
+  const blob = new Blob([outBuf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 
