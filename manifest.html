@@ -25,10 +25,12 @@ body {
   background:#f2f4f6; border-bottom:2px solid var(--cyan);
   padding:10px 14px;
 }
-.bar1 { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+.bar1 { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:nowrap; min-width:0 }
 .app-title { font-size:.95rem; font-weight:900; letter-spacing:2px; color:#1a5a8a }
-.top-btns { display:flex; gap:8px; margin-left:auto; justify-content:flex-end }
+.top-btns { display:flex; gap:8px; margin-left:auto; justify-content:flex-start; flex:1 1 auto; min-width:0; max-width:calc(100vw - 132px); overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; white-space:nowrap; padding:2px 0 5px; -webkit-overflow-scrolling:touch; scrollbar-width:thin }
+.app-title { flex:0 0 auto; white-space:nowrap }
 .tbtn {
+  flex:0 0 auto;
   border:1px solid rgba(0,0,0,.2); border-radius:6px; padding:7px 12px;
   font-size:.78rem; font-weight:700; cursor:pointer; font-family:inherit;
   background:#ffffff; color:#333333; white-space:nowrap;

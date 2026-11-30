@@ -190,7 +190,7 @@ input[type="file"] { display:none }
 #preview-section { display:none }
 #preview-section.show { display:block }
 
-.loc-tabs { display:flex; gap:6px; margin-bottom:14px; overflow-x:auto; flex-wrap:wrap }
+.loc-tabs { display:flex; gap:6px; margin-bottom:14px; overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; white-space:nowrap; -webkit-overflow-scrolling:touch; scrollbar-width:thin }
 .loc-tab {
   padding:8px 14px; border-radius:8px; border:1.5px solid rgba(0,0,0,.15);
   background:#ffffff; color:#555555; font-size:.8rem; font-weight:700;
@@ -393,7 +393,7 @@ table.excel-view tbody:first-of-type td { text-align:center; font-size:.68rem }
 
       <div class="export-bar">
         <button class="btn-back" onclick="backToEdit()">← 返回修改</button>
-        <button class="btn-export" onclick="exportManifest()">📤 匯出目前卸存地的艙單 Excel</button>
+        <button class="btn-export" onclick="exportManifest()">📤 匯出目前這份 Excel</button>
       </div>
     </div>
   </div>
@@ -414,6 +414,9 @@ let consignees = [];
 let locations = [];
 let exportGroups = [];
 let exportGroupMembers = [];
+let exportGroupSettingsLoaded = false;
+let previewFiles = [];
+let currentPreviewFileIndex = 0;
 let uploadedRows = null;
 let nColumnTestRows = [];
 let manifestByLocation = {};
@@ -468,8 +471,10 @@ async function init() {
     ships = await shipsRes.json();
     consignees = await consigneesRes.json();
     locations = await locationsRes.json();
-    exportGroups = exportGroupsRes.ok ? await exportGroupsRes.json() : [];
-    exportGroupMembers = exportGroupMembersRes.ok ? await exportGroupMembersRes.json() : [];
+    if (!exportGroupsRes.ok || !exportGroupMembersRes.ok) throw new Error('收貨人分檔設定載入失敗，請重新整理頁面後再試。');
+    exportGroups = await exportGroupsRes.json();
+    exportGroupMembers = await exportGroupMembersRes.json();
+    exportGroupSettingsLoaded = true;
     if (!Array.isArray(locations)) throw new Error('卸存地主檔載入失敗');
 
     const sel = document.getElementById('f-ship-select');
@@ -1293,22 +1298,95 @@ function generatePreview() {
   window._manifestMeta = { ship, voyage, registration, arrivalDate, mooringDate, arrivalRoc: toRocDate(arrivalDate), mooringRoc: toRocDate(mooringDate) };
 
   currentLocationTab = Object.keys(manifestByLocation)[0];
-  renderLocationTabs();
+  if (!renderLocationTabs()) return;
   renderPreview();
 }
 
 function renderLocationTabs() {
   const tabsEl = document.getElementById('loc-tabs');
-  tabsEl.innerHTML = Object.keys(manifestByLocation).map(loc => `
-    <button class="loc-tab ${loc === currentLocationTab ? 'active' : ''}" onclick="switchLocationTab('${loc}')">
-      ${loc}（${manifestByLocation[loc].items.length}）
+  previewFiles = [];
+  if (!exportGroupSettingsLoaded) {
+    showError(['收貨人分檔設定尚未成功載入，為避免錯誤產生未分檔的檔案，請重新整理頁面後再試。']);
+    document.getElementById('preview-section').classList.remove('show');
+    return false;
+  }
+
+  let hasMissingGroupMembers = false;
+  Object.keys(manifestByLocation).forEach(loc => {
+    const items = manifestByLocation[loc].items;
+    const configuredGroups = (exportGroups || [])
+      .filter(g => normalizeLocationCode(g.location_code) === normalizeLocationCode(loc))
+      .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
+
+    if (!configuredGroups.length) {
+      previewFiles.push({ loc, items, label: loc, grouped: false, fileNumber: null });
+      return;
+    }
+
+    const groupIds = new Set(configuredGroups.map(g => g.id));
+    const membershipByConsignee = new Map();
+    (exportGroupMembers || []).forEach(m => {
+      if (groupIds.has(m.group_id)) membershipByConsignee.set(m.consignee_id, m.group_id);
+    });
+    const groupedItems = new Map(configuredGroups.map(g => [g.id, []]));
+    const missing = new Set();
+    items.forEach(item => {
+      const groupId = membershipByConsignee.get(item.matchedDbConsigneeId);
+      if (!groupId) missing.add(item.matchedDbConsigneeName || item.consigneeName || '（未知收貨人）');
+      else groupedItems.get(groupId).push(item);
+    });
+    if (missing.size) {
+      const names = Array.from(missing).sort((a, b) => a.localeCompare(b));
+      showError([
+        `卸存地「${loc}」沒有以下收貨人的分檔設定，因此無法產生預覽或匯出檔案：`,
+        ...names.map(name => `<b>${escapeHtml(name)}</b>`),
+        '請至「收貨人分檔管理」設定群組後，再重新產生預覽。'
+      ]);
+      document.getElementById('preview-section').classList.remove('show');
+      hasMissingGroupMembers = true;
+      return;
+    }
+    let outputFileNumber = 0;
+    configuredGroups.forEach(group => {
+      const groupItems = groupedItems.get(group.id) || [];
+      if (!groupItems.length) return;
+      outputFileNumber += 1;
+      const fileNumber = outputFileNumber;
+      previewFiles.push({
+        loc,
+        items: groupItems,
+        label: `${loc}-${fileNumber}`,
+        grouped: true,
+        fileNumber,
+        groupName: group.group_name
+      });
+    });
+  });
+
+  if (hasMissingGroupMembers) return false;
+  if (!previewFiles.length) {
+    showError(['沒有可供預覽的分檔資料，請確認卸存地及收貨人分組設定。']);
+    return false;
+  }
+  currentPreviewFileIndex = 0;
+  currentLocationTab = previewFiles[0].loc;
+  tabsEl.innerHTML = previewFiles.map((file, index) => `
+    <button class="loc-tab ${index === currentPreviewFileIndex ? 'active' : ''}" onclick="switchPreviewFile(${index})">
+      ${escapeHtml(file.label)}（${file.items.length}）
     </button>`).join('');
+  return true;
 }
 
-function switchLocationTab(loc) {
-  currentLocationTab = loc;
-  renderLocationTabs();
+function switchPreviewFile(index) {
+  if (!previewFiles[index]) return;
+  currentPreviewFileIndex = index;
+  currentLocationTab = previewFiles[index].loc;
+  document.querySelectorAll('#loc-tabs .loc-tab').forEach((el, i) => el.classList.toggle('active', i === index));
   renderPreview();
+}
+
+function getCurrentPreviewFile() {
+  return previewFiles[currentPreviewFileIndex] || null;
 }
 
 async function switchView(view) {
@@ -1321,7 +1399,9 @@ async function switchView(view) {
 }
 
 async function renderPreview() {
-  const items = manifestByLocation[currentLocationTab].items;
+  const previewFile = getCurrentPreviewFile();
+  if (!previewFile) return;
+  const items = previewFile.items;
   document.getElementById('stat-total').textContent = items.length;
   const seals = items.map(x => x.sealNo);
   document.getElementById('stat-range').textContent = `${Math.min(...seals)} ~ ${Math.max(...seals)}`;
@@ -1463,13 +1543,15 @@ function excelCellInlineStyle(cell, row) {
 async function renderExcelStyleView() {
   try {
     // 預覽直接讀取「真正準備匯出的 XLSX」，所以資料、公式結果、合併儲存格都跟匯出檔走同一套來源。
-    const buf = await buildManifestXlsx(currentLocationTab);
+    const previewFile = getCurrentPreviewFile();
+    if (!previewFile) throw new Error('找不到目前的預覽檔案');
+    const buf = await buildManifestXlsx(currentLocationTab, previewFile.items);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buf);
     const ws = workbook.getWorksheet('進口艙單印1份');
     if (!ws) throw new Error('找不到「進口艙單印1份」工作表');
 
-    const items = manifestByLocation[currentLocationTab].items;
+    const items = previewFile.items;
     const container = document.getElementById('excel-preview-table');
 
     // 艙單預覽只顯示 Excel 的列印範圍，而且「隱藏備用列」不顯示。
@@ -4043,54 +4125,18 @@ function backToEdit() {
 async function exportManifest() {
   const btnEl = document.querySelector('.btn-export');
   const originalText = btnEl.textContent;
-  btnEl.textContent = '檢查分檔設定中…';
+  btnEl.textContent = '正在產生 Excel…';
   btnEl.disabled = true;
   try {
+    if (!exportGroupSettingsLoaded) throw new Error('收貨人分檔設定尚未成功載入，請重新整理頁面後再試。');
+    const previewFile = getCurrentPreviewFile();
+    if (!previewFile) throw new Error('找不到目前選取的預覽檔案，請重新產生預覽。');
     const meta = window._manifestMeta;
-    const loc = currentLocationTab;
-    const configuredGroups = (exportGroups || []).filter(g => normalizeLocationCode(g.location_code) === normalizeLocationCode(loc));
-    if (!configuredGroups.length) {
-      const outBuf = await buildManifestXlsx(loc);
-      downloadManifestFile(outBuf, `${meta.registration}艙單+准單+貨櫃清單+運送單(${loc}).xlsx`);
-      return;
-    }
-
-    const locationItems = manifestByLocation[loc].items;
-    const groupMap = new Map();
-    configuredGroups.forEach(g => groupMap.set(g.id, []));
-    const membershipByConsignee = new Map();
-    (exportGroupMembers || []).forEach(m => {
-      if (groupMap.has(m.group_id)) membershipByConsignee.set(m.consignee_id, m.group_id);
-    });
-
-    const missing = new Set();
-    locationItems.forEach(item => {
-      const consigneeId = item.matchedDbConsigneeId;
-      const groupId = membershipByConsignee.get(consigneeId);
-      if (!groupId) missing.add(item.matchedDbConsigneeName || item.consigneeName || '（未知收貨人）');
-      else groupMap.get(groupId).push(item);
-    });
-    if (missing.size) {
-      const names = Array.from(missing).sort((a,b)=>a.localeCompare(b));
-      showError([
-        `卸存地「${loc}」沒有以下收貨人的分檔設定，因此無法產出檔案：`,
-        ...names.map(name => `<b>${escapeHtml(name)}</b>`),
-        '請至「收貨人分檔管理」設定群組後，再重新匯出。'
-      ]);
-      return;
-    }
-
-    const nonEmptyGroups = configuredGroups.filter(g => (groupMap.get(g.id) || []).length);
-    if (!nonEmptyGroups.length) throw new Error(`卸存地「${loc}」的分檔群組沒有任何符合的資料，無法產生檔案。`);
-    btnEl.textContent = '分檔匯出中…請稍候';
-    for (const group of nonEmptyGroups) {
-      const groupItems = groupMap.get(group.id);
-      const outBuf = await buildManifestXlsx(loc, groupItems);
-      const safeGroupName = String(group.group_name || '資料').replace(/[\\/:*?"<>|]/g, '_');
-      const filename = `${meta.registration}艙單+准單+貨櫃清單+運送單(${loc}-${safeGroupName}).xlsx`;
-      downloadManifestFile(outBuf, filename);
-      await new Promise(resolve => setTimeout(resolve, 350));
-    }
+    const outBuf = await buildManifestXlsx(previewFile.loc, previewFile.items);
+    const filename = previewFile.grouped
+      ? `${meta.registration}艙單+准單+貨櫃清單+運送單(${previewFile.loc})-${previewFile.fileNumber}.xlsx`
+      : `${meta.registration}艙單+准單+貨櫃清單+運送單(${previewFile.loc}).xlsx`;
+    downloadManifestFile(outBuf, filename);
   } catch(err) {
     alert('匯出失敗：' + err.message);
     console.error(err);
