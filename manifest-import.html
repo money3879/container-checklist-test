@@ -1346,12 +1346,11 @@ function renderLocationTabs() {
       hasMissingGroupMembers = true;
       return;
     }
-    let outputFileNumber = 0;
-    configuredGroups.forEach(group => {
+    configuredGroups.forEach((group, groupIndex) => {
       const groupItems = groupedItems.get(group.id) || [];
       if (!groupItems.length) return;
-      outputFileNumber += 1;
-      const fileNumber = outputFileNumber;
+      // 檔案編號代表設定中的第幾份資料，不因前面的群組沒有資料而重新編號。
+      const fileNumber = groupIndex + 1;
       previewFiles.push({
         loc,
         items: groupItems,

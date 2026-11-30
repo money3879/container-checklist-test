@@ -246,12 +246,8 @@ main { padding:16px; padding-bottom:90px }
 <main>
   <div class="manage-toolbar">
     <div class="grouping-row">
-      <label for="group-mode">分類方式</label>
-      <select id="group-mode">
-        <option value="location" selected>依卸存地分類</option>
-        <option value="name">依原本收貨人名稱分類</option>
-      </select>
-      <span id="group-hint">同一卸存地內依艙號由小到大排序</span>
+      <label>分類方式</label>
+      <span id="group-hint">依卸存地分類；同一卸存地內依艙號由小到大排序</span>
     </div>
     <div class="toolbar-actions">
       <button type="button" class="toolbar-btn import-btn" onclick="openImportConsignees()">匯入多筆收貨人</button>
@@ -471,6 +467,8 @@ let grouped = [];        // 依 name 分組後的結構 [{name, address, locatio
 let pendingDelete = null; // {type:'location'|'consignee', id, name}
 let editingLocId = null;
 let editingLocName = null;
+let editingLocSourceId = null;
+let editingConsigneeId = null;
 let expandedLocations = new Set(); // 記錄「依卸存地分類」目前展開的卸存地
 
 
@@ -531,46 +529,6 @@ function groupData() {
 function render() {
   const listEl=document.getElementById('list');
   if(!grouped.length){listEl.innerHTML='<div class="empty"><div class="ico">📇</div>尚未有收貨人資料</div>';return;}
-  if((document.getElementById('group-mode')?.value||'location')==='name'){
-    const map={};
-    rawRows.forEach(r=>{
-      const key=r.name||'未設定名稱';
-      (map[key] ||= []).push(r);
-    });
-    const names=Object.keys(map).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
-    listEl.innerHTML=names.map(name=>{
-      const rows=map[name].slice().sort((a,b)=>
-        String(a.location||'').localeCompare(String(b.location||''),'zh-Hant',{numeric:true}) ||
-        compareSeal(a.seal_start,b.seal_start));
-      const r=rows[0];
-      return `<div class="location-card">
-        <div class="cc-header">
-          <div>
-            <div class="cc-name">${escapeHtml(r.chinese_name||r.name)}</div>
-            <div class="consignee-en">英文名稱：${escapeHtml(r.name)}</div>
-            ${r.taiwan_notify_name?`<div class="consignee-en">台灣通知人：${escapeHtml(r.taiwan_notify_name)}</div>`:''}
-            <div class="consignee-meta name-consignee-meta">
-              ${r.short_name?`<span>簡稱：<b>${escapeHtml(r.short_name)}</b></span>`:''}
-              <span>艙單貨名：<b>${escapeHtml(r.cargo_description||'EXPRESS PACKAGE')}</b></span>
-              ${r.tax_id?`<span>統編：<b>${escapeHtml(r.tax_id)}</b></span>`:''}
-              ${r.contact_info?`<span>聯絡人：<b>${escapeHtml(r.contact_info).replace(/\n/g,' / ')}</b></span>`:''}
-            </div>
-          </div>
-          <div class="cc-header-actions">
-            <button class="cc-header-btn" onclick="openEditConsignee('${escapeAttr(r.name)}')">編輯</button>
-            <button class="cc-header-btn" onclick="openAddLocation('${escapeAttr(r.name)}')">新增卸存地</button>
-          </div>
-        </div>
-        ${rows.map(x=>`<div class="loc-row"><div class="loc-info">
-          <div><span class="seal-badge">艙號 ${escapeHtml(String(x.seal_start))}</span> ・ 卸存地：<b>${escapeHtml(x.location)}</b> ・ 單位：<b>${escapeHtml(x.unit)}</b></div>
-        </div><div class="loc-actions">
-          <button class="loc-btn loc-btn-edit" onclick="openEditLocation('${x.id}','${escapeAttr(x.name)}','${escapeAttr(x.location)}')">修改艙號</button>
-          <button class="loc-btn loc-btn-del" onclick="askDeleteLocation('${x.id}','${escapeAttr(x.name)}','${escapeAttr(x.location)}')">刪除</button>
-        </div></div>`).join('')}
-      </div>`;
-    }).join('');
-    return;
-  }
   // 依卸存地分類：預設全部收起；點擊卸存地標題後才展開。
   listEl.innerHTML=grouped.map(g=>{
     const expanded = expandedLocations.has(g.location);
@@ -591,7 +549,8 @@ function render() {
         ${r.contactInfo?`<span>聯絡人：<b>${escapeHtml(r.contactInfo).replace(/\n/g,' / ')}</b></span>`:''}
       </div>
     </div><div class="loc-actions">
-      <button class="loc-btn loc-btn-edit" onclick="openEditConsignee('${escapeAttr(r.name)}')">編輯</button>
+      <button class="loc-btn loc-btn-edit" onclick="openEditConsignee('${r.id}')">編輯</button>
+      <button class="loc-btn loc-btn-edit" onclick="openAddLocation('${r.id}')">新增卸存地</button>
       <button class="loc-btn loc-btn-edit" onclick="openEditLocation('${r.id}','${escapeAttr(r.name)}','${escapeAttr(g.location)}')">修改艙號</button>
       <button class="loc-btn loc-btn-del" onclick="askDeleteLocation('${r.id}','${escapeAttr(r.name)}','${escapeAttr(g.location)}')">刪除</button>
     </div></div>`).join('') : ''}
@@ -686,11 +645,11 @@ async function submitNewConsignee() {
   }
 }
 
-/* ══ EDIT CONSIGNEE (name + address, applies to all rows with that name) ══ */
-function openEditConsignee(name) {
-  const row = rawRows.find(x => x.name === name);
+/* ══ EDIT CONSIGNEE: edit only the selected location-specific database row ══ */
+function openEditConsignee(id) {
+  const row = rawRows.find(x => String(x.id) === String(id));
   if (!row) return;
-  editingLocName = name;
+  editingConsigneeId = row.id;
   document.getElementById('ec-name').value = row.name;
   document.getElementById('ec-chinesename').value = row.chinese_name || '';
   document.getElementById('ec-address').value = row.address || '';
@@ -722,19 +681,17 @@ async function submitEditConsignee() {
   btnEl.disabled = true;
 
   try {
-    // 更新所有屬於這個收貨人（原名稱）的資料列
-    const rowsToUpdate = rawRows.filter(x => x.name === editingLocName);
-    for (const row of rowsToUpdate) {
-      const res = await fetch(`${SB_URL}/rest/v1/consignees?id=eq.${row.id}`, {
-        method: 'PATCH',
-        headers: {
-          'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
-          'Content-Type': 'application/json', 'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify({ name: newName, chinese_name: newChineseName, address: newAddress, taiwan_notify_name: newTaiwanNotifyName, tax_id: newTaxId, contact_info: newContact, short_name: newShortName, cargo_description: newCargoDescription })
-      });
-      if (!res.ok) throw new Error(await res.text());
-    }
+    // 只更新目前選取的這一筆「收貨人＋卸存地」資料，避免覆蓋同公司其他卸存地的聯絡人／台灣通知人。
+    if (!editingConsigneeId) throw new Error('找不到目前要修改的收貨人資料，請重新開啟編輯視窗。');
+    const res = await fetch(`${SB_URL}/rest/v1/consignees?id=eq.${editingConsigneeId}`, {
+      method: 'PATCH',
+      headers: {
+        'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json', 'Prefer': 'return=minimal'
+      },
+      body: JSON.stringify({ name: newName, chinese_name: newChineseName, address: newAddress, taiwan_notify_name: newTaiwanNotifyName, tax_id: newTaxId, contact_info: newContact, short_name: newShortName, cargo_description: newCargoDescription })
+    });
+    if (!res.ok) throw new Error(await res.text());
 
     closeDlg('dlg-edit-consignee');
     await loadConsignees();
@@ -748,14 +705,16 @@ async function submitEditConsignee() {
 }
 
 /* ══ ADD/EDIT LOCATION within existing consignee ══ */
-function openAddLocation(name) {
+function openAddLocation(sourceId) {
+  const addBase = rawRows.find(x => String(x.id) === String(sourceId));
+  if (!addBase) return;
   editingLocId = null;
-  editingLocName = name;
-  document.getElementById('loc-title').textContent = `新增卸存地 — ${name}`;
+  editingLocSourceId = addBase.id;
+  editingLocName = addBase.name;
+  document.getElementById('loc-title').textContent = `新增卸存地 — ${addBase.name}`;
   document.getElementById('loc-location').value = '';
   document.getElementById('loc-seal').value = '';
-  const addBase = rawRows.find(x => x.name === name);
-  document.getElementById('loc-taiwan-notify').value = addBase?.taiwan_notify_name || name || '';
+  document.getElementById('loc-taiwan-notify').value = addBase.taiwan_notify_name || addBase.name || '';
   document.getElementById('loc-unit').value = 'PKG';
   document.getElementById('loc-error').textContent = '';
   document.getElementById('dlg-loc').classList.add('show');
@@ -772,6 +731,7 @@ function openEditLocation(id, name, location) {
   } : null;
   if (!loc) return;
   editingLocId = id;
+  editingLocSourceId = null;
   editingLocName = name;
   document.getElementById('loc-title').textContent = `編輯卸存地 — ${name}`;
   document.getElementById('loc-location').value = loc.location || location || '';
@@ -809,9 +769,8 @@ async function submitLocation() {
       });
       if (!res.ok) throw new Error(await res.text());
     } else {
-      const sourceRows = rawRows.filter(x => x.name === editingLocName);
-      const base = sourceRows[0];
-      if (!base) throw new Error('找不到原收貨人資料');
+      const base = rawRows.find(x => String(x.id) === String(editingLocSourceId));
+      if (!base) throw new Error('找不到原收貨人資料，請重新開啟新增卸存地視窗。');
       const res = await fetch(`${SB_URL}/rest/v1/consignees`, {
         method: 'POST',
         headers: {
@@ -956,13 +915,6 @@ function consigneeDDrop(e){
   const file=e.dataTransfer?.files?.[0];
   if(file) handleConsigneeImportFile(file);
 }
-
-document.getElementById('group-mode')?.addEventListener('change',function(){
-  document.getElementById('group-hint').textContent=this.value==='location'
-    ? '同一卸存地內依艙號由小到大排序'
-    : '依原本收貨人名稱分類，同一家公司可看到不同卸存地';
-  render();
-});
 
 document.getElementById('consignee-excel-file')?.addEventListener('change',function(){
   const file=this.files?.[0];

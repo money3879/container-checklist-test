@@ -27,7 +27,8 @@ body {
 }
 .bar1 { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:nowrap; min-width:0 }
 .app-title { font-size:.95rem; font-weight:900; letter-spacing:2px; color:#1a5a8a }
-.top-btns { display:flex; gap:8px; margin-left:auto; justify-content:flex-start; flex:1 1 auto; min-width:0; max-width:calc(100vw - 132px); overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; white-space:nowrap; padding:2px 0 5px; -webkit-overflow-scrolling:touch; scrollbar-width:thin }
+.top-btns { display:flex; gap:8px; margin-left:auto; justify-content:flex-end; flex:1 1 auto; min-width:0; max-width:calc(100vw - 132px); overflow-x:auto; overflow-y:hidden; flex-wrap:nowrap; white-space:nowrap; padding:2px 0 5px; -webkit-overflow-scrolling:touch; scrollbar-width:thin }
+.top-btns-inner { display:flex; align-items:center; gap:8px; width:max-content; margin-left:auto; flex:0 0 auto; }
 .app-title { flex:0 0 auto; white-space:nowrap }
 .tbtn {
   flex:0 0 auto;
@@ -77,11 +78,13 @@ main { padding:20px 16px }
   <div class="bar1">
     <span class="app-title">📜 艙單系統</span>
     <div class="top-btns">
-      <button class="tbtn tbtn-primary" onclick="location.href='ship-data.html'">🚢 船舶資料</button>
-      <button class="tbtn tbtn-primary" onclick="location.href='consignees.html'">👥 收貨人管理</button>
-      <button class="tbtn tbtn-primary" onclick="location.href='location-management.html'">📍 卸存地管理</button>
-      <button class="tbtn tbtn-primary" onclick="location.href='consignee-export-groups.html'">🗂️ 收貨人分檔管理</button>
-      <button class="tbtn" onclick="location.href='console.html'">🏠 回到首頁</button>
+      <div class="top-btns-inner">
+        <button class="tbtn tbtn-primary" onclick="location.href='ship-data.html'">🚢 船舶資料</button>
+        <button class="tbtn tbtn-primary" onclick="location.href='consignees.html'">👥 收貨人管理</button>
+        <button class="tbtn tbtn-primary" onclick="location.href='location-management.html'">📍 卸存地管理</button>
+        <button class="tbtn tbtn-primary" onclick="location.href='consignee-export-groups.html'">🗂️ 收貨人分檔管理</button>
+        <button class="tbtn" onclick="location.href='console.html'">🏠 回到首頁</button>
+      </div>
     </div>
   </div>
 </div>
