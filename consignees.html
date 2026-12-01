@@ -300,6 +300,10 @@ main { padding:16px; padding-bottom:90px }
       <label>卸存地 *</label>
       <input type="text" id="nc-location" placeholder="例如 KHH0638S" style="text-transform:uppercase">
     </div><div class="field">
+      <label>卸貨方式（艙單 V16）</label>
+      <input type="text" id="nc-unloading-method" value="2" placeholder="例如：1 或 2">
+      <div class="field-hint">此設定只套用於這筆收貨人與卸存地資料</div>
+    </div><div class="field">
       <label>件數單位</label>
       <select id="nc-unit" style="width:100%;padding:10px 12px;border:1.5px solid rgba(0,0,0,.15);border-radius:8px;font-size:.88rem;font-family:inherit;color:#111111;outline:none;background:#ffffff">
         <option value="PKG">PKG</option>
@@ -364,6 +368,12 @@ main { padding:16px; padding-bottom:90px }
       <div class="field-hint">此設定套用於這個收貨人的所有卸存地；未修改時使用 EXPRESS PACKAGE</div>
     </div>
 
+    <div class="field">
+      <label>卸貨方式（艙單 V16）</label>
+      <input type="text" id="ec-unloading-method" placeholder="例如：1 或 2">
+      <div class="field-hint">只修改目前選取的收貨人＋卸存地資料</div>
+    </div>
+
     <div class="dlg-error" id="ec-error"></div>
 
     <div class="dlg-btns">
@@ -392,6 +402,12 @@ main { padding:16px; padding-bottom:90px }
       <label>台灣通知人</label>
       <input type="text" id="loc-taiwan-notify" placeholder="若與收貨人相同，請填收貨人名稱">
       <div class="field-hint">這一筆卸存地可獨立設定台灣通知人</div>
+    </div>
+
+    <div class="field">
+      <label>卸貨方式（艙單 V16）</label>
+      <input type="text" id="loc-unloading-method" value="2" placeholder="例如：1 或 2">
+      <div class="field-hint">這一筆收貨人＋卸存地資料可獨立設定</div>
     </div>
 
     <div class="field">
@@ -518,7 +534,7 @@ function groupData() {
     map[location].rows.push({
       id:r.id, name:r.name||'', chineseName:r.chinese_name||'', address:r.address||'',
       taxId:r.tax_id||'', contactInfo:r.contact_info||'', shortName:r.short_name||'', taiwanNotifyName:r.taiwan_notify_name||'',
-      cargoDescription:r.cargo_description||'EXPRESS PACKAGE',
+      cargoDescription:r.cargo_description||'EXPRESS PACKAGE', unloadingMethod:String(r.unloading_method||'2').trim()||'2',
       seal_start:String(r.seal_start||'').trim(), unit:r.unit||'PKG'
     });
   });
@@ -541,6 +557,7 @@ function render() {
       <div class="consignee-mini">${escapeHtml(r.chineseName||r.name)}</div>
       <div class="consignee-en">英文名稱：${escapeHtml(r.name)}</div>
       <div class="consignee-en">艙單貨名：${escapeHtml(r.cargoDescription||'EXPRESS PACKAGE')}</div>
+      <div class="consignee-en">卸貨方式（V16）：${escapeHtml(r.unloadingMethod||'2')}</div>
       ${r.taiwanNotifyName?`<div class="consignee-en">台灣通知人：${escapeHtml(r.taiwanNotifyName)}</div>`:''}
       <div class="consignee-meta"><span class="seal-badge">艙號 ${escapeHtml(String(r.seal_start))}</span>
         <span>單位：<b>${escapeHtml(r.unit)}</b></span>
@@ -551,7 +568,7 @@ function render() {
     </div><div class="loc-actions">
       <button class="loc-btn loc-btn-edit" onclick="openEditConsignee('${r.id}')">編輯</button>
       <button class="loc-btn loc-btn-edit" onclick="openAddLocation('${r.id}')">新增卸存地</button>
-      <button class="loc-btn loc-btn-edit" onclick="openEditLocation('${r.id}','${escapeAttr(r.name)}','${escapeAttr(g.location)}')">修改艙號</button>
+      <button class="loc-btn loc-btn-edit" onclick="openEditLocation('${r.id}','${escapeAttr(r.name)}','${escapeAttr(g.location)}')">修改卸存地資料</button>
       <button class="loc-btn loc-btn-del" onclick="askDeleteLocation('${r.id}','${escapeAttr(r.name)}','${escapeAttr(g.location)}')">刪除</button>
     </div></div>`).join('') : ''}
   </div>`;
@@ -590,6 +607,7 @@ function openAddConsignee() {
   document.getElementById('nc-location').value = '';
   document.getElementById('nc-seal').value = '';
   document.getElementById('nc-unit').value = 'PKG';
+  document.getElementById('nc-unloading-method').value = '2';
   document.getElementById('nc-error').textContent = '';
   document.getElementById('dlg-add-consignee').classList.add('show');
 }
@@ -606,6 +624,7 @@ async function submitNewConsignee() {
   const location = document.getElementById('nc-location').value.trim().toUpperCase();
   const seal = document.getElementById('nc-seal').value.trim();
   const unit = document.getElementById('nc-unit').value;
+  const unloadingMethod = document.getElementById('nc-unloading-method').value.trim() || '2';
   const errEl = document.getElementById('nc-error');
   const btnEl = document.getElementById('nc-submit');
 
@@ -624,7 +643,7 @@ async function submitNewConsignee() {
         'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
         'Content-Type': 'application/json', 'Prefer': 'return=minimal'
       },
-      body: JSON.stringify({ name, chinese_name: chineseName, address, taiwan_notify_name: taiwanNotifyName || name, tax_id: taxId, contact_info: contactInfo, short_name: shortName, cargo_description: cargoDescription, location, seal_start: seal, unit })
+      body: JSON.stringify({ name, chinese_name: chineseName, address, taiwan_notify_name: taiwanNotifyName || name, tax_id: taxId, contact_info: contactInfo, short_name: shortName, cargo_description: cargoDescription, location, seal_start: seal, unit, unloading_method: unloadingMethod })
     });
     if (!res.ok) {
       const errText = await res.text();
@@ -658,6 +677,7 @@ function openEditConsignee(id) {
   document.getElementById('ec-contact').value = row.contact_info || '';
   document.getElementById('ec-shortname').value = row.short_name || '';
   document.getElementById('ec-cargo-description').value = row.cargo_description || 'EXPRESS PACKAGE';
+  document.getElementById('ec-unloading-method').value = row.unloading_method || '2';
   document.getElementById('ec-error').textContent = '';
   document.getElementById('dlg-edit-consignee').classList.add('show');
 }
@@ -671,6 +691,7 @@ async function submitEditConsignee() {
   const newContact = document.getElementById('ec-contact').value.trim();
   const newShortName = document.getElementById('ec-shortname').value.trim();
   const newCargoDescription = document.getElementById('ec-cargo-description').value.trim() || 'EXPRESS PACKAGE';
+  const newUnloadingMethod = document.getElementById('ec-unloading-method').value.trim() || '2';
   const errEl = document.getElementById('ec-error');
   const btnEl = document.getElementById('ec-submit');
 
@@ -689,7 +710,7 @@ async function submitEditConsignee() {
         'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
         'Content-Type': 'application/json', 'Prefer': 'return=minimal'
       },
-      body: JSON.stringify({ name: newName, chinese_name: newChineseName, address: newAddress, taiwan_notify_name: newTaiwanNotifyName, tax_id: newTaxId, contact_info: newContact, short_name: newShortName, cargo_description: newCargoDescription })
+      body: JSON.stringify({ name: newName, chinese_name: newChineseName, address: newAddress, taiwan_notify_name: newTaiwanNotifyName, tax_id: newTaxId, contact_info: newContact, short_name: newShortName, cargo_description: newCargoDescription, unloading_method: newUnloadingMethod })
     });
     if (!res.ok) throw new Error(await res.text());
 
@@ -716,6 +737,7 @@ function openAddLocation(sourceId) {
   document.getElementById('loc-seal').value = '';
   document.getElementById('loc-taiwan-notify').value = addBase.taiwan_notify_name || addBase.name || '';
   document.getElementById('loc-unit').value = 'PKG';
+  document.getElementById('loc-unloading-method').value = String(addBase.unloading_method || '2');
   document.getElementById('loc-error').textContent = '';
   document.getElementById('dlg-loc').classList.add('show');
 }
@@ -727,7 +749,7 @@ function openEditLocation(id, name, location) {
     location: String(row.location || location || '').trim().toUpperCase(),
     seal_start: String(row.seal_start || '').trim(),
     taiwan_notify_name: row.taiwan_notify_name || '',
-    unit: row.unit || 'PKG'
+    unit: row.unit || 'PKG', unloading_method: row.unloading_method || '2'
   } : null;
   if (!loc) return;
   editingLocId = id;
@@ -738,6 +760,7 @@ function openEditLocation(id, name, location) {
   document.getElementById('loc-seal').value = loc.seal_start;
   document.getElementById('loc-taiwan-notify').value = loc.taiwan_notify_name || loc.name || '';
   document.getElementById('loc-unit').value = loc.unit || 'PKG';
+  document.getElementById('loc-unloading-method').value = loc.unloading_method || '2';
   document.getElementById('loc-error').textContent = '';
   document.getElementById('dlg-loc').classList.add('show');
 }
@@ -747,6 +770,7 @@ async function submitLocation() {
   const seal = document.getElementById('loc-seal').value.trim();
   const taiwanNotifyName = document.getElementById('loc-taiwan-notify').value.trim() || editingLocName;
   const unit = document.getElementById('loc-unit').value;
+  const unloadingMethod = document.getElementById('loc-unloading-method').value.trim() || '2';
   const errEl = document.getElementById('loc-error');
   const btnEl = document.getElementById('loc-submit');
 
@@ -765,7 +789,7 @@ async function submitLocation() {
           'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
           'Content-Type': 'application/json', 'Prefer': 'return=minimal'
         },
-        body: JSON.stringify({ location, seal_start: seal, taiwan_notify_name: taiwanNotifyName, unit })
+        body: JSON.stringify({ location, seal_start: seal, taiwan_notify_name: taiwanNotifyName, unit, unloading_method: unloadingMethod })
       });
       if (!res.ok) throw new Error(await res.text());
     } else {
@@ -781,7 +805,7 @@ async function submitLocation() {
           name: base.name || '', chinese_name: base.chinese_name || '', address: base.address || '',
           tax_id: base.tax_id || '', contact_info: base.contact_info || '',
           short_name: base.short_name || '', taiwan_notify_name: taiwanNotifyName,
-          cargo_description: base.cargo_description || 'EXPRESS PACKAGE', location, seal_start: seal, unit
+          cargo_description: base.cargo_description || 'EXPRESS PACKAGE', location, seal_start: seal, unit, unloading_method: unloadingMethod
         })
       });
       if (!res.ok) {
@@ -891,6 +915,7 @@ function handleConsigneeImportFile(file){
         seal_start:String(r['艙號起始值']??'').trim(),
         location:String(r['卸存地']??'').trim().toUpperCase(),
         unit:String(r['件數單位']??'PKG').trim().toUpperCase()||'PKG',
+        unloading_method:String(r['卸貨方式']??'2').trim()||'2',
         cargo_description:String(r['貨名（艙單 T16）']??r['貨名']??'EXPRESS PACKAGE').trim()||'EXPRESS PACKAGE',
         _row:i+2
       }));
@@ -898,11 +923,11 @@ function handleConsigneeImportFile(file){
       const bad=importedConsigneeRows.findIndex(r=>!r.name||!r.location||!isValidSealStart(r.seal_start)||!['PKG','CTN'].includes(r.unit));
       if(bad>=0)throw new Error(`第 ${bad+2} 列資料不完整：英文名稱、卸存地、艙號起始值、件數單位請檢查`);
       status.textContent=`已讀取 ${importedConsigneeRows.length} 筆，可按「開始匯入」寫入 Supabase`;
-      const previewCols=[...cols,'貨名（艙單 T16）'];
+      const previewCols=[...cols,'卸貨方式','貨名（艙單 T16）'];
       preview.innerHTML='<table><thead><tr>'+previewCols.map(c=>`<th>${c}</th>`).join('')+'</tr></thead><tbody>'+importedConsigneeRows.slice(0,10).map(r=>`<tr>
         <td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.chinese_name)}</td><td>${escapeHtml(r.short_name)}</td>
         <td>${escapeHtml(r.tax_id)}</td><td>${escapeHtml(r.contact_info)}</td><td>${escapeHtml(r.address)}</td><td>${escapeHtml(r.taiwan_notify_name)}</td>
-        <td>${escapeHtml(String(r.seal_start))}</td><td>${escapeHtml(r.location)}</td><td>${escapeHtml(r.unit)}</td><td>${escapeHtml(r.cargo_description)}</td></tr>`).join('')+'</tbody></table>';
+        <td>${escapeHtml(String(r.seal_start))}</td><td>${escapeHtml(r.location)}</td><td>${escapeHtml(r.unit)}</td><td>${escapeHtml(r.unloading_method)}</td><td>${escapeHtml(r.cargo_description)}</td></tr>`).join('')+'</tbody></table>';
       submit.disabled=false;
     }catch(e){ importedConsigneeRows=[]; loaded.classList.remove('show'); status.textContent=''; err.textContent='讀取失敗：'+(e.message||e); }
   })();

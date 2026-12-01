@@ -462,7 +462,7 @@ async function init() {
       fetch(`${SB_URL}/rest/v1/consignees?select=*`, {
         headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
       }),
-      fetch(`${SB_URL}/rest/v1/locations?select=location_code,location_display_name,g19_transfer_text,unloading_method&order=location_code.asc`, {
+      fetch(`${SB_URL}/rest/v1/locations?select=location_code,location_display_name,g19_transfer_text&order=location_code.asc`, {
         headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
       }),
       fetch(`${SB_URL}/rest/v1/consignee_export_groups?select=*&order=sort_order.asc`, { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY } }),
@@ -555,7 +555,6 @@ function getLocationInputs() {
       location,
       locationDisplayName: locationMaster ? String(locationMaster.location_display_name || '').trim() : '',
       g19TransferText: locationMaster ? String(locationMaster.g19_transfer_text || '') : '',
-      unloadingMethod: locationMaster ? String(locationMaster.unloading_method || '2').trim() : '2',
       ship2Name: ship2Input.value.trim()
     };
   }).filter(x => x.location);
@@ -1112,7 +1111,7 @@ function generatePreview() {
 
   const locationCodes = locationList.map(l => normalizeLocationCode(l.location));
   locationList.forEach(l => {
-    manifestByLocation[l.location] = { items: [], ship2Name: l.ship2Name, locationDisplayName: l.locationDisplayName, g19TransferText: l.g19TransferText, unloadingMethod: l.unloadingMethod };
+    manifestByLocation[l.location] = { items: [], ship2Name: l.ship2Name, locationDisplayName: l.locationDisplayName, g19TransferText: l.g19TransferText };
   });
 
   // 同一收貨人＋卸存地中，不同台灣通知人仍各自命中正確的 DB 資料；
@@ -1239,7 +1238,7 @@ function generatePreview() {
 
     const cargoDescription = String(match.cargo_description || 'EXPRESS PACKAGE').trim() || 'EXPRESS PACKAGE';
     const locationMaster = locations.find(x => normalizeLocationCode(x.location_code) === rowLocation);
-    const unloadingMethod = String(locationMaster?.unloading_method || '2').trim() || '2';
+    const unloadingMethod = String(match.unloading_method || '2').trim() || '2';
     const cargoDesc = `${cargoDescription}  ${intlCode}/${mappedType}/${unloadingMethod}/${sealNumRaw}`;
     // 艙單收貨人顯示以實際命中的 Supabase DB 名稱為準；
     // 文件上的 LIMITED / DB 的 LINITED 等差異只影響比對，不覆蓋 DB 正式名稱。
