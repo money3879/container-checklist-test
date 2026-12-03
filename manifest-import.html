@@ -1282,13 +1282,18 @@ function generatePreview() {
     return;
   }
 
-  // 每個卸存地先依收貨人分組，確保同一家收貨人的資料連續排列；
-  // 同一家內再依原艙號排序。艙號值本身不會被重新編號或改寫。
+  // 每個卸存地的艙單先依艙號由小到大排序；艙號相同時，再依收貨人英文名稱 A-Z。
+  // 只調整顯示順序，不重新編號，也不改變艙號分配方式。
   Object.values(manifestByLocation).forEach(loc => {
     loc.items.sort((a, b) => {
+      const sealCompare = String(a.sealNo ?? '').localeCompare(
+        String(b.sealNo ?? ''), undefined, {numeric:true}
+      );
+      if (sealCompare !== 0) return sealCompare;
+
       const an = normalizeConsigneeName(a.matchedDbConsigneeName || a.consigneeName);
       const bn = normalizeConsigneeName(b.matchedDbConsigneeName || b.consigneeName);
-      return an.localeCompare(bn) || String(a.sealNo ?? '').localeCompare(String(b.sealNo ?? ''), undefined, {numeric:true});
+      return an.localeCompare(bn);
     });
   });
 
