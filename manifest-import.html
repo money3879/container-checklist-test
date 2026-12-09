@@ -3987,6 +3987,12 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
     let expr = String(formulaText || '').trim();
     if (expr.startsWith('=')) expr = expr.slice(1);
 
+    // Excel 的 @ 隱含交集：目前範本 G19 引用同列合併範圍 G19:I19。
+    // 沿用既有合併範圍左上角取值規則，不修改原始公式。
+    const single = expr.match(/^_xlfn\.SINGLE\((.*)\)$/i);
+    if (single) return evalFormula(single[1], currentSheet, stack);
+    if (expr.startsWith('@')) return evalFormula(expr.slice(1), currentSheet, stack);
+
     const quoted = unquoteExcelString(expr);
     if (quoted !== null) return quoted;
 
