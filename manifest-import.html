@@ -1787,7 +1787,7 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
   if (calcPr) {
     calcPr.setAttribute('calcMode', 'auto');
     calcPr.setAttribute('fullCalcOnLoad', '1');
-    calcPr.setAttribute('forceFullCalc', '1');
+    calcPr.setAttribute('forceFullCalc', '0');
   }
 
   function getSheetTarget(sheetName) {
