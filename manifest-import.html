@@ -1676,20 +1676,20 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
   const parser = new DOMParser();
   const serializer = new XMLSerializer();
 
-  // 運送單 N5 的顯示格式依該筆資料的「單位」設定。
+  // 運送單 N5、N19、N33 的顯示格式依該筆資料的「單位」設定。
   // N5 本身仍維持 =進口艙單印1份!C16 公式；N6 保持 General，
   // 因此 N5 可顯示「100PKG／100CTN」，N6 仍只顯示「100」。
-  // 只新增 N5 專用的 CellXf，不修改 Template 既有樣式，避免影響其他儲存格。
+  // 只新增 N5、N19、N33 專用的 CellXf，不修改 Template 既有樣式，避免影響其他儲存格。
   const stylesFile = zip.file('xl/styles.xml');
   const stylesXml = stylesFile
     ? parser.parseFromString(await stylesFile.async('text'), 'application/xml')
     : null;
   const transportN5StyleCache = new Map();
 
-  function getTransportN5StyleId(worksheetRoot, unit) {
+  function getTransportN5StyleId(worksheetRoot, unit, cellRef = 'N5') {
     if (!stylesXml) return null;
     const n5 = Array.from(worksheetRoot.getElementsByTagNameNS(NS, 'c'))
-      .find(cell => cell.getAttribute('r') === 'N5');
+      .find(cell => cell.getAttribute('r') === cellRef);
     if (!n5) return null;
 
     const baseStyleId = Number(n5.getAttribute('s'));
@@ -1742,11 +1742,14 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
   }
 
   function applyTransportN5NumberFormat(worksheetRoot, unit) {
-    const styleId = getTransportN5StyleId(worksheetRoot, unit);
-    if (styleId == null) return;
-    const n5 = Array.from(worksheetRoot.getElementsByTagNameNS(NS, 'c'))
-      .find(cell => cell.getAttribute('r') === 'N5');
-    if (n5) n5.setAttribute('s', String(styleId));
+    // 各格沿用自身原始樣式，只同步單位數字格式。
+    for (const cellRef of ['N5', 'N19', 'N33']) {
+      const styleId = getTransportN5StyleId(worksheetRoot, unit, cellRef);
+      if (styleId == null) continue;
+      const cell = Array.from(worksheetRoot.getElementsByTagNameNS(NS, 'c'))
+        .find(cell => cell.getAttribute('r') === cellRef);
+      if (cell) cell.setAttribute('s', String(styleId));
+    }
   }
 
   // Excel 的 worksheet xr:uid 是工作表本身的 GUID 識別值。
@@ -4110,7 +4113,7 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
     zip.file('[Content_Types].xml', serializer.serializeToString(ctXmlTransport));
   }
 
-  // 若本次有建立 N5 專用數字格式，將更新後的 styles.xml 寫回輸出檔。
+  // 若本次有建立運送單專用數字格式，將更新後的 styles.xml 寫回輸出檔。
   if (stylesXml && transportN5StyleCache.size) {
     zip.file('xl/styles.xml', serializer.serializeToString(stylesXml));
   }
