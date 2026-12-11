@@ -354,7 +354,7 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
 
   <!-- row 2: voyage -->
   <div class="voyage-row" style="display:flex;align-items:center;justify-content:space-between;padding:4px 12px 5px;border-bottom:1px solid rgba(0,0,0,.10)">
-    <span class="bar-voyage" id="bar-voyage" style="margin:0;padding:0;border:none;min-height:auto">尚未匯入航次資訊</span>
+    <select class="bar-voyage" id="bar-voyage" aria-label="目前航次" onchange="switchVoyage(this.value)" style="margin:0;min-width:0;max-width:100%;flex:1;padding:4px;border:1px solid #aaa;background:white"><option value="">尚未匯入航次資訊</option></select>
     <span id="sync-status" style="font-size:.68rem;font-weight:600;white-space:nowrap"></span>
   </div>
 
@@ -595,14 +595,7 @@ const SAMPLE = [
 window.addEventListener('DOMContentLoaded', () => {
   if (/Android/i.test(navigator.userAgent || '')) document.documentElement.classList.add('is-android');
   if (!_authOk) return;
-  try {
-    const s = localStorage.getItem('ctr4-rows');
-    rows = s ? JSON.parse(s).map(r=>({marked:false,...r})) : [];
-  } catch { rows = []; }
-  const v = localStorage.getItem('ctr4-voyage');
-  if (v) document.getElementById('bar-voyage').textContent = v;
-  render();
-
+  rows = []; render();
   // 開啟頁面時，檢查雲端是否已有今天的資料（若有，優先套用雲端版本）
   sbLoadToday();
 
@@ -625,203 +618,89 @@ function todayStr() {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
-let sbSessionId = null;   // 今天這筆 session 的 id
-
-// 開啟頁面時：檢查今天是否已有人上傳過資料
+let sbSessionId = null, sbLastUpdatedAt = null, manualAdding = false, pollBusy = false;
+let workBusy = false, workDate = '', importVoyage = '', workEpoch = 0;
+const sessionHeaders = {'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
+const sessionURL = `${SB_URL}/rest/v1/sessions`;
+function voyageKey(v) { return String(v || '').trim().replace(/\s+/g,' ').toUpperCase(); }
+async function sessionRequest(query='', method='GET', payload) {
+  const res = await fetch(sessionURL+query,{method,headers:sessionHeaders,...(payload===undefined?{}:{body:JSON.stringify(payload)})});
+  if (!res.ok) throw new Error('雲端操作失敗 ('+res.status+')');
+  return await res.json();
+}
 async function sbCheckToday() {
-  try {
-    const today = todayStr();
-    const res = await fetch(
-      `${SB_URL}/rest/v1/sessions?date=eq.${today}&order=updated_at.desc&limit=1`,
-      { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY } }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data && data.length > 0) {
-      return data[0];
-    }
-    return null;
-  } catch(e) {
-    return null;
-  }
+  return sessionRequest(`?date=eq.${todayStr()}&select=id,date,voyage,updated_at&order=updated_at.desc,id.asc`);
 }
-
-// 從雲端載入今天的完整資料（艙號、封條...等全部欄位）
-async function sbLoadToday() {
-  const session = await sbCheckToday();
-  if (manualAdding || sbSessionId) return false;
-  if (session && session.rows && session.rows.length > 0) {
-    sbSessionId = session.id;
-    rows = session.rows;
-    save();
-    if (session.voyage) {
-      document.getElementById('bar-voyage').textContent = session.voyage;
-      localStorage.setItem('ctr4-voyage', session.voyage);
-    }
-    render();
-    toast('☁️ 已載入今日雲端資料');
-    return true;
-  }
-
-  // 雲端沒有今天的資料 → 清空本機殘留資料（避免顯示已被刪除或過期的舊資料）
-  sbSessionId = null;
-  rows = [];
-  save();
-  localStorage.removeItem('ctr4-voyage');
-  document.getElementById('bar-voyage').textContent = '尚未匯入航次資訊';
-  render();
-  return false;
+function showVoyages(list) {
+  const el=document.getElementById('bar-voyage');
+  el.replaceChildren(new Option('請選擇航次',''));
+  for(const item of list) el.add(new Option(item.voyage || '（無航次資訊）',item.id));
+  el.value=sbSessionId || '';
+  if(!list.length) el.options[0].text='尚未匯入航次資訊';
 }
-
-// 匯入 Excel 後：把完整資料上傳到雲端（新建或覆蓋今天的 session）
-async function sbUploadFull() {
-  try {
-    const today = todayStr();
-    const voyage = document.getElementById('bar-voyage').textContent;
-    const username = window._currentUser || '';
-    const updatedByField = `${username}|已匯入資料|${deviceId}`;
-
-    if (sbSessionId) {
-      // 已有今天的 session，直接覆蓋更新
-      await fetch(`${SB_URL}/rest/v1/sessions?id=eq.${sbSessionId}`, {
-        method: 'PATCH',
-        headers: {
-          'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
-          'Content-Type': 'application/json', 'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify({
-          rows, voyage, updated_by: updatedByField,
-          updated_at: new Date().toISOString(),
-          expires_at: new Date(Date.now() + 48*3600*1000).toISOString()
-        })
-      });
-    } else {
-      // 建立新的 session（只有這裡會寫入 created_by，之後更新不會改變它）
-      const res = await fetch(`${SB_URL}/rest/v1/sessions`, {
-        method: 'POST',
-        headers: {
-          'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
-          'Content-Type': 'application/json', 'Prefer': 'return=representation'
-        },
-        body: JSON.stringify({ date: today, voyage, rows, updated_by: updatedByField, created_by: updatedByField })
-      });
-      const data = await res.json();
-      if (data && data[0]) sbSessionId = data[0].id;
-    }
-    showSyncStatus('☁️ 已同步至雲端');
-  } catch(e) {
-    showSyncStatus('⚠️ 雲端同步失敗', true);
-  }
+function applySession(session, reset=false) {
+  sbSessionId=session?.id || null; workDate=session?.date || todayStr();
+  sbLastUpdatedAt=session?.updated_at || null; rows=session?.rows || [];
+  if(reset){ pendingId=null; lastCh=null; closeToggle(); closeReset(); qStr=''; document.getElementById('q').value=''; filt='all'; document.querySelectorAll('.ftab').forEach((t,i)=>t.classList.toggle('active',i===0)); }
+  if(session){localStorage.setItem('ctr4-selected-'+workDate,session.id);localStorage.setItem('ctr4-voyage',session.voyage || '');}
+  else {localStorage.removeItem('ctr4-selected-'+workDate);localStorage.removeItem('ctr4-voyage');}
+  save(); render(); document.getElementById('bar-voyage').value=sbSessionId || '';
 }
-
-// 每次劃線/標記，立即各自觸發一次同步（不排隊、不互相等待，確保每個動作都送出）
-async function sbDebouncedUpdate(actionLabel) {
-  actionLabel = actionLabel || '已更新';
-  showSyncStatus(`☁️ ${actionLabel}，同步中…`);
-
-  if (!sbSessionId) {
-    showSyncStatus('⚠️ 尚未建立雲端紀錄，請重新匯入', true);
-    return;
-  }
-
-  try {
-    const username = window._currentUser || '';
-    // 把動作類型和裝置碼一起存進 updated_by，讓其他裝置的輪詢可以顯示「誰做了什麼」，並正確分辨來源裝置
-    const updatedByField = `${username}|${actionLabel}|${deviceId}`;
-    const snapshotRows = rows;  // 送出當下最新的完整 rows
-    const res = await fetch(`${SB_URL}/rest/v1/sessions?id=eq.${sbSessionId}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY,
-        'Content-Type': 'application/json', 'Prefer': 'return=representation'
-      },
-      body: JSON.stringify({
-        rows: snapshotRows, updated_by: updatedByField,
-        updated_at: new Date().toISOString()
-      })
-    });
-
-    if (res.ok) {
-      const updated = await res.json();
-      // PATCH 成功但沒有任何 row 被更新，代表這個 session id 已經不存在（例如被刪除過）
-      if (!updated || updated.length === 0) {
-        sbSessionId = null;
-        await sbUploadFull();  // 重新建立一筆新的 session
-        showSyncStatus('☁️ 原紀錄已被刪除，已重新建立');
-        return;
-      }
-    }
-    showSyncStatus(`☁️ ${username} ${actionLabel}`);
-  } catch(e) {
-    showSyncStatus('⚠️ 同步失敗（離線）', true);
-  }
+async function readSession(id) { return (await sessionRequest(`?id=eq.${encodeURIComponent(id)}`))[0]; }
+async function switchVoyage(id) {
+  const el=document.getElementById('bar-voyage');
+  if(workBusy || manualAdding){el.value=sbSessionId || '';toast('同步中，請稍候','warn');return;}
+  workBusy=true; workEpoch++; el.disabled=true;
+  try { const item=id?await readSession(id):null; if(id && (!item || item.date!==todayStr())) throw new Error('航次已不存在'); applySession(item,true); showSyncStatus('☁️ 已切換航次'); }
+  catch(e){el.value=sbSessionId || '';alert(e.message);}
+  finally{workBusy=false;el.disabled=false;}
 }
-
-// 定時輪詢：只同步 done/marked 狀態，不動使用者正在看的畫面結構
-let sbLastUpdatedAt = null;
-let manualAdding = false;
-let pollBusy = false;
-async function sbPollUpdates() {
-  if (manualAdding || pollBusy) return;
-  pollBusy = true;
+async function sbLoadToday(){ await sbPollUpdates(true); }
+async function sbPollUpdates(initial=false) {
+  if(workBusy || manualAdding || pollBusy) return;
+  pollBusy=true; const epoch=workEpoch, id=sbSessionId;
   try {
-    if (!sbSessionId) {
-      const session = await sbCheckToday();
-      if (!session || manualAdding || sbSessionId) return;
-      sbSessionId = session.id;
-      sbLastUpdatedAt = session.updated_at;
-      rows = session.rows || [];
-      if (session.voyage) {
-        document.getElementById('bar-voyage').textContent = session.voyage;
-        localStorage.setItem('ctr4-voyage', session.voyage);
-      }
-      save(); render();
-      return;
+    const list=await sbCheckToday();
+    if(epoch!==workEpoch || workBusy || manualAdding) return;
+    showVoyages(list);
+    let target=id;
+    if(initial || workDate!==todayStr()) target=list.find(x=>x.id===localStorage.getItem('ctr4-selected-'+todayStr()))?.id || list[0]?.id;
+    if(!target && !id && list.length===1) target=list[0].id;
+    if(target && !list.some(x=>x.id===target)) {applySession(null,true);showSyncStatus('⚠️ 航次已刪除，請選擇其他航次',true);return;}
+    if(!target){if(id)applySession(null,true);return;}
+    const remote=await readSession(target);
+    if(epoch!==workEpoch || workBusy || manualAdding) return;
+    if(!remote){applySession(null,true);return;}
+    if(target!==id || remote.updated_at!==sbLastUpdatedAt){applySession(remote,target!==id); const [user,action]=(remote.updated_by||'').split('|');showSyncStatus(`☁️ ${user||''} ${action||'已同步'}`);}
+  } catch(e){showSyncStatus('⚠️ 雲端讀取失敗',true);} finally{pollBusy=false;}
+}
+async function sbUploadFull(imp,voyage) {
+  const list=await sbCheckToday();
+  const matches=list.filter(x=>voyageKey(x.voyage)===voyageKey(voyage));
+  if(matches.length>1) throw new Error('已有多筆同名航次，請先至歷史紀錄確認');
+  const existing=matches[0];
+  if(existing && !confirm(`今日已有航次 ${voyage}，重新匯入將清除原本對單進度，確定覆蓋？`)) return false;
+  const actor=`${window._currentUser||''}|已匯入資料|${deviceId}`;
+  const payload={rows:imp,voyage,updated_by:actor,updated_at:new Date().toISOString(),expires_at:new Date(Date.now()+48*3600000).toISOString()};
+  const saved=(existing?await sessionRequest(`?id=eq.${existing.id}&updated_at=eq.${encodeURIComponent(existing.updated_at)}`,'PATCH',payload):await sessionRequest('','POST',{...payload,date:todayStr(),created_by:actor}))[0];
+  if(!saved) throw new Error('航次已被其他裝置更新，請重新匯入');
+  applySession(saved,true); showVoyages([saved,...list.filter(x=>x.id!==saved.id)]); return true;
+}
+// 只合併本次操作的欄位，並以 updated_at 防止覆蓋其他裝置的更新。
+async function sbDebouncedUpdate(actionLabel='已更新', changes=[]) {
+  const id=sbSessionId; if(!id)return;
+  workBusy=true; workEpoch++; showSyncStatus('☁️ 同步中…');
+  try {
+    for(let attempt=0;attempt<3;attempt++){
+      const remote=await readSession(id); if(!remote) throw new Error('航次已刪除');
+      const merged=remote.rows.map(r=>{const c=changes.find(x=>x.id===r.id);return c?{...r,...c}:r;});
+      if(changes.some(c=>!remote.rows.some(r=>r.id===c.id))) throw new Error('貨櫃資料已變更，請重新操作');
+      const saved=(await sessionRequest(`?id=eq.${id}&updated_at=eq.${encodeURIComponent(remote.updated_at)}`,'PATCH',{rows:merged,updated_by:`${window._currentUser||''}|${actionLabel}|${deviceId}`,updated_at:new Date().toISOString()}))[0];
+      if(saved){applySession(saved);showSyncStatus('☁️ '+actionLabel);return;}
     }
-    const res = await fetch(
-      `${SB_URL}/rest/v1/sessions?id=eq.${sbSessionId}&select=rows,updated_at,updated_by`,
-      { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY } }
-    );
-    if (!res.ok) return;
-    const data = await res.json();
-    if (manualAdding) return;
-
-    // 雲端這筆 session 已經被刪除（例如在歷史紀錄頁被手動刪除，不論是誰刪除的）
-    if (!data || data.length === 0) {
-      sbSessionId = null;
-      sbLastUpdatedAt = null;
-      rows = [];
-      save();
-      localStorage.removeItem('ctr4-voyage');
-      document.getElementById('bar-voyage').textContent = '尚未匯入航次資訊';
-      render();
-      showSyncStatus('⚠️ 這筆資料已被刪除，請重新匯入', true);
-      toast('⚠️ 目前資料已被刪除，畫面已清空', 'warn');
-      return;
-    }
-
-    const remote = data[0];
-    // 如果雲端時間跟上次拿到的一樣，代表沒有新變化，不用更新
-    if (sbLastUpdatedAt === remote.updated_at) return;
-    sbLastUpdatedAt = remote.updated_at;
-
-    // updated_by 欄位格式為「帳號|動作類型|裝置碼」，例如 "rui0409|已標記|dev-abc123"
-    const parts = (remote.updated_by || '').split('|');
-    const remoteUser = parts[0] || '';
-    const remoteAction = parts[1] || '已更新';
-    const remoteDeviceId = parts[2] || '';
-
-    // 避免覆蓋自己「這台裝置」剛做的操作：用裝置碼比對，即使同帳號多裝置登入也能正確分辨
-    if (remoteDeviceId === deviceId) return;
-
-    if (Array.isArray(remote.rows)) {
-      rows = remote.rows;
-      save(); render();
-      showSyncStatus(`☁️ ${remoteUser || '其他人'} ${remoteAction || '已更新'}`);
-    }
-  } catch(e) {
-    // 輪詢失敗靜默處理，不打擾使用者
-  } finally { pollBusy = false; }
+    throw new Error('其他裝置正在更新，請重試');
+  }catch(e){sbLastUpdatedAt=null;showSyncStatus('⚠️ 同步失敗，請確認後重試',true);alert(e.message);}
+  finally{workBusy=false; if(sbLastUpdatedAt===null)sbPollUpdates();}
 }
 
 function nowHHMM() {
@@ -1041,7 +920,7 @@ function closeToggle() {
 }
 
 function doToggle() {
-  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
+  if (manualAdding || workBusy || !sbSessionId) { toast('請先選擇航次，或等待同步完成', 'warn'); return; }
   // snapshot id first, then close
   const tid = pendingId;
   document.getElementById('dlg-toggle').classList.remove('show');
@@ -1053,7 +932,7 @@ function doToggle() {
   rows[idx] = { ...rows[idx], done: !rows[idx].done };
   const actionLabel = rows[idx].done ? '已劃線' : '已取消劃線';
   save();
-  sbDebouncedUpdate(actionLabel);
+  sbDebouncedUpdate(actionLabel,[{id:tid,done:rows[idx].done}]);
   render();
   toast(rows[idx].done ? `✓ ${rows[idx].cno} 已對` : `${rows[idx].cno} 取消劃線`, rows[idx].done ? '' : 'warn');
 }
@@ -1062,7 +941,7 @@ function doToggle() {
    MARK（標記櫃號）
 ══════════════════════════════ */
 function doMark() {
-  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
+  if (manualAdding || workBusy || !sbSessionId) { toast('請先選擇航次，或等待同步完成', 'warn'); return; }
   const tid = pendingId;
   document.getElementById('dlg-toggle').classList.remove('show');
   pendingId = null;
@@ -1070,7 +949,7 @@ function doMark() {
   if (idx < 0) return;
   rows[idx] = { ...rows[idx], marked: !rows[idx].marked };
   const actionLabel = rows[idx].marked ? '已標記' : '已取消標記';
-  save(); sbDebouncedUpdate(actionLabel); render();
+  save(); sbDebouncedUpdate(actionLabel,[{id:tid,marked:rows[idx].marked}]); render();
   toast(rows[idx].marked ? `📌 ${rows[idx].cno} 已標記` : `${rows[idx].cno} 取消標記`, rows[idx].marked ? '' : 'warn');
 }
 
@@ -1081,12 +960,12 @@ function doMark() {
    UNDO
 ══════════════════════════════ */
 function undoLast() {
-  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
+  if (manualAdding || workBusy || !sbSessionId) { toast('請先選擇航次，或等待同步完成', 'warn'); return; }
   if (!lastCh) { toast('沒有可復原的操作', 'warn'); return; }
   const idx = rows.findIndex(x => x.id === lastCh.id);
   if (idx >= 0) {
     rows[idx] = { ...rows[idx], done: lastCh.prev };
-    save(); render(); toast('↩ 已復原');
+    save(); sbDebouncedUpdate('已復原',[{id:rows[idx].id,done:rows[idx].done}]); render(); toast('↩ 已復原');
   }
   lastCh = null;
 }
@@ -1097,10 +976,10 @@ function undoLast() {
 function askReset()  { document.getElementById('dlg-reset').classList.add('show'); }
 function closeReset(){ document.getElementById('dlg-reset').classList.remove('show'); }
 function doReset() {
-  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
+  if (manualAdding || workBusy || !sbSessionId) { toast('請先選擇航次，或等待同步完成', 'warn'); return; }
   closeReset();
   rows = rows.map(r => ({...r, done:false, marked:false}));
-  save(); sbDebouncedUpdate(); lastCh = null;
+  save(); sbDebouncedUpdate('已重置',rows.map(r=>({id:r.id,done:false,marked:false}))); lastCh = null;
   document.getElementById('tbody').replaceChildren();
   render();
   toast('↺ 已重置，可重新開始對單', 'warn');
@@ -1153,7 +1032,7 @@ async function manualAdd() {
   if (CTRAuth.readSession()?.role !== 'office') {
     alert('權限不足，無法手動新增貨櫃。請聯絡內場人員。'); return;
   }
-  if (manualAdding) return;
+  if (manualAdding || workBusy || !sbSessionId) { toast('請先選擇航次，或等待同步完成','warn'); return; }
   const cno = document.getElementById('m-cno').value.trim().toUpperCase();
   if (!cno) { toast('請輸入國際櫃號', 'warn'); return; }
   const entry = { id: Date.now(), done:false, marked:false,
@@ -1162,25 +1041,26 @@ async function manualAdd() {
     seal:document.getElementById('m-seal').value.trim(),
     loc:document.getElementById('m-loc').value.trim().toUpperCase(),
     size:document.getElementById('m-size').value };
-  manualAdding = true;
+  manualAdding = true; workEpoch++;
   const button = document.querySelector('.madd'); button.disabled = true;
   try {
     const headers = {'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
-    const read = await fetch(`${SB_URL}/rest/v1/sessions?date=eq.${todayStr()}&order=updated_at.desc&limit=1`, {headers});
+    const read = await fetch(`${SB_URL}/rest/v1/sessions?id=eq.${sbSessionId}`, {headers});
     if (!read.ok) throw new Error('無法讀取雲端資料');
     const existing = (await read.json())[0];
+    if (!existing) throw new Error('航次已不存在');
     const payload = {rows:[entry,...(existing?.rows || [])], updated_by:`${window._currentUser || ''}|已新增貨櫃|${deviceId}`, updated_at:new Date().toISOString()};
     let url = `${SB_URL}/rest/v1/sessions`, method = 'POST';
     if (existing) {
       method = 'PATCH';
       url += `?id=eq.${encodeURIComponent(existing.id)}&updated_at=eq.${encodeURIComponent(existing.updated_at)}`;
-    } else Object.assign(payload,{date:todayStr(), voyage:document.getElementById('bar-voyage').textContent, created_by:payload.updated_by});
+    }
     const response = await fetch(url,{method,headers,body:JSON.stringify(payload)});
     if (!response.ok) throw new Error('雲端新增失敗，請確認權限或網路');
     const saved = (await response.json())[0];
     if (!saved) throw new Error('雲端資料已變動，請再按一次新增');
     sbSessionId = saved.id; sbLastUpdatedAt = saved.updated_at; rows = saved.rows;
-    if (saved.voyage) { document.getElementById('bar-voyage').textContent = saved.voyage; localStorage.setItem('ctr4-voyage',saved.voyage); }
+    applySession(saved);
     save(); render();
     ['m-seq','m-cno','m-esn','m-seal','m-loc','m-size'].forEach(id => document.getElementById(id).value = '');
     showSyncStatus('☁️ 已新增貨櫃'); toast(`＋ 已新增 ${cno}`);
@@ -1195,7 +1075,7 @@ function openImport() {
   document.getElementById('import-overlay').classList.add('show');
   document.getElementById('cmap-wrap').style.display = 'none';
   document.getElementById('i-ok').disabled = true;
-  xlsH = []; xlsD = [];
+  xlsH = []; xlsD = []; importVoyage = '';
 }
 function closeImport() { document.getElementById('import-overlay').classList.remove('show'); }
 function importOutside(e) { if (e.target.id === 'import-overlay') closeImport(); }
@@ -1241,10 +1121,7 @@ function readFile(file) {
       xlsH = raw[headerRow].map(String);
       xlsD = raw.slice(headerRow + 1);
 
-      if (voyText) {
-        document.getElementById('bar-voyage').textContent = voyText;
-        localStorage.setItem('ctr4-voyage', voyText);
-      }
+      importVoyage = voyText;
       buildMap();
     } catch { toast('讀取失敗，請確認格式', 'warn'); }
   };
@@ -1313,24 +1190,14 @@ async function doImport() {
     }));
 
   if (!imp.length) { toast('沒有找到有效資料', 'warn'); return; }
-  rows = imp;
-  save();
+  if(workBusy || manualAdding) {toast('同步中，請稍候','warn');return;}
+  const voyage=prompt('請確認航次資訊（相同航次請使用相同文字）',importVoyage);
+  if(voyage===null || !voyage.trim()) return;
+  workBusy=true; workEpoch++; const btn=document.getElementById('i-ok');btn.disabled=true;
+  try { if(await sbUploadFull(imp,voyage.trim())){closeImport();document.getElementById('fi').value='';toast(`✅ 已匯入 ${imp.length} 筆資料`);showSyncStatus('☁️ 雲端紀錄已就緒');} }
+  catch(e){alert(e.message || '匯入失敗');}
+  finally{workBusy=false;btn.disabled=false;}
 
-  /* voyage 只顯示原始航次文字，不附加筆數 */
-  const voy = localStorage.getItem('ctr4-voyage');
-  if (!voy) document.getElementById('bar-voyage').textContent = `已匯入 ${rows.length} 筆`;
-
-  closeImport();
-  document.getElementById('fi').value = '';
-  render();
-  toast(`✅ 已匯入 ${imp.length} 筆資料`);
-
-  // 匯入新的一批資料時，視為新的 session（重置 sbSessionId 後上傳）
-  // 明確等待上傳完成，確保 sbSessionId 準備好之後，使用者的操作才能正確同步
-  sbSessionId = null;
-  showSyncStatus('☁️ 正在建立雲端紀錄…');
-  await sbUploadFull();
-  showSyncStatus('☁️ 雲端紀錄已就緒');
 }
 
 /* ══════════════════════════════
