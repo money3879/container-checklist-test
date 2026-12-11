@@ -348,7 +348,7 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
     <span class="app-title">對單系統</span>
     <button class="tbtn tbtn-import" onclick="openImport()">📥 匯入</button>
     <button class="tbtn" onclick="location.href='container-history.html'" style="color:#6a4fb0;border-color:rgba(106,79,176,.3)">📋 歷史</button>
-    <button class="tbtn" id="change-password-btn" onclick="openPasswordDialog()" style="color:#2255aa;border-color:rgba(34,85,170,.3)">🔑 修改密碼</button>
+    <button class="tbtn" id="change-password-btn" onclick="openPasswordDialog()" style="display:none;color:#2255aa;border-color:rgba(34,85,170,.3)">🔑 修改密碼</button>
     <button class="tbtn" id="home-btn" onclick="returnHome()" style="color:#555555;border-color:rgba(0,0,0,.2)">🏠 回到首頁</button>
   </div>
 
@@ -539,6 +539,8 @@ function returnHome() {
 }
 
 if (_authSession?.role === 'field') {
+  const passwordButton = document.getElementById('change-password-btn');
+  if (passwordButton) passwordButton.style.removeProperty('display');
   const homeButton = document.getElementById('home-btn');
   if (homeButton) homeButton.textContent = '🚪 登出';
 }
