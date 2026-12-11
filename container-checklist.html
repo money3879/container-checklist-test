@@ -625,7 +625,15 @@ const sessionURL = `${SB_URL}/rest/v1/sessions`;
 function voyageKey(v) { return String(v || '').trim().replace(/\s+/g,' ').toUpperCase(); }
 async function sessionRequest(query='', method='GET', payload) {
   const res = await fetch(sessionURL+query,{method,headers:sessionHeaders,...(payload===undefined?{}:{body:JSON.stringify(payload)})});
-  if (!res.ok) throw new Error('雲端操作失敗 ('+res.status+')');
+  if (!res.ok) {
+    if (method === 'POST' && res.status === 409) {
+      const error = await res.json().catch(() => null);
+      if (error?.code === '23505' && String(error.message || '').includes('sessions_date_voyage_unique')) {
+        throw new Error('此航次已由其他裝置匯入，為避免覆蓋原本的對單資料，本次匯入已停止。請重新匯入，並確認是否覆蓋既有航次。');
+      }
+    }
+    throw new Error('雲端操作失敗 ('+res.status+')');
+  }
   return await res.json();
 }
 async function sbCheckToday() {
