@@ -74,6 +74,7 @@ body { background:#ffffff !important; color:#111111 !important; font-family:-app
 .filter-bar { display:flex; padding:0 12px; background:#ffffff; border-bottom:1px solid rgba(0,0,0,.10) }
 .ftab { padding:7px 16px; font-size:.82rem; font-weight:700; color:#555555; cursor:pointer;
         border-bottom:2px solid transparent; white-space:nowrap; transition:all .15s; margin-bottom:-2px }
+.ftab { flex:1 1 0; text-align:center; padding-left:0; padding-right:0 }
 .ftab.active { color:#1a7bbf; border-bottom-color:#1a7bbf }
 
 /* ════════ TABLE ════════ */
@@ -260,6 +261,11 @@ html.is-ios .table-wrap table tbody tr > td {
   padding-bottom:14px !important;
 }
 
+html.is-ios .table-wrap .c-seal-val { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; word-break:break-all; }
+html.is-android .bar-stats { gap:4px; padding-left:6px; padding-right:6px; flex-wrap:nowrap; }
+html.is-android .bar-stats .stat { font-size:.65rem; white-space:nowrap; flex-shrink:0; }
+html.is-android .bar-stats .stat b { font-size:.82rem; }
+html.is-android #sync-status2 { min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:.62rem !important; }
 /* 僅 Android 手機：明確鎖定五欄寬度、文字縮放及資料列高度 */
 html.is-android, html.is-android body {
   -webkit-text-size-adjust: none !important;
@@ -633,6 +639,7 @@ async function sbCheckToday() {
 // 從雲端載入今天的完整資料（艙號、封條...等全部欄位）
 async function sbLoadToday() {
   const session = await sbCheckToday();
+  if (manualAdding || sbSessionId) return false;
   if (session && session.rows && session.rows.length > 0) {
     sbSessionId = session.id;
     rows = session.rows;
@@ -742,15 +749,32 @@ async function sbDebouncedUpdate(actionLabel) {
 
 // 定時輪詢：只同步 done/marked 狀態，不動使用者正在看的畫面結構
 let sbLastUpdatedAt = null;
+let manualAdding = false;
+let pollBusy = false;
 async function sbPollUpdates() {
-  if (!sbSessionId) return;  // 還沒有 session，不用輪詢
+  if (manualAdding || pollBusy) return;
+  pollBusy = true;
   try {
+    if (!sbSessionId) {
+      const session = await sbCheckToday();
+      if (!session || manualAdding || sbSessionId) return;
+      sbSessionId = session.id;
+      sbLastUpdatedAt = session.updated_at;
+      rows = session.rows || [];
+      if (session.voyage) {
+        document.getElementById('bar-voyage').textContent = session.voyage;
+        localStorage.setItem('ctr4-voyage', session.voyage);
+      }
+      save(); render();
+      return;
+    }
     const res = await fetch(
       `${SB_URL}/rest/v1/sessions?id=eq.${sbSessionId}&select=rows,updated_at,updated_by`,
       { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY } }
     );
     if (!res.ok) return;
     const data = await res.json();
+    if (manualAdding) return;
 
     // 雲端這筆 session 已經被刪除（例如在歷史紀錄頁被手動刪除，不論是誰刪除的）
     if (!data || data.length === 0) {
@@ -780,20 +804,14 @@ async function sbPollUpdates() {
     // 避免覆蓋自己「這台裝置」剛做的操作：用裝置碼比對，即使同帳號多裝置登入也能正確分辨
     if (remoteDeviceId === deviceId) return;
 
-    if (remote.rows && remote.rows.length > 0) {
-      // 用貨櫃號碼比對，只更新 done/marked，保留其他欄位
-      rows = rows.map(r => {
-        const match = remote.rows.find(x => x.cno === r.cno);
-        if (match) return { ...r, done: match.done, marked: match.marked };
-        return r;
-      });
-      save();
-      render();
+    if (Array.isArray(remote.rows)) {
+      rows = remote.rows;
+      save(); render();
       showSyncStatus(`☁️ ${remoteUser || '其他人'} ${remoteAction || '已更新'}`);
     }
   } catch(e) {
     // 輪詢失敗靜默處理，不打擾使用者
-  }
+  } finally { pollBusy = false; }
 }
 
 function nowHHMM() {
@@ -900,7 +918,15 @@ function render() {
     sealCell.className = 'td-seal';
     const sealSpan = document.createElement('span');
     sealSpan.className = 'c-seal-val';
-    appendHighlightedText(sealSpan, r.seal || '—', q);
+    const sealText = String(r.seal || '—');
+    if (document.documentElement.classList.contains('is-ios')) {
+      // 每六個字元換行，原始封條與搜尋資料不變。
+      const chars = Array.from(sealText);
+      for (let i = 0; i < chars.length; i += 6) {
+        if (i) sealSpan.appendChild(document.createElement('br'));
+        appendHighlightedText(sealSpan, chars.slice(i, i + 6).join(''), q);
+      }
+    } else appendHighlightedText(sealSpan, sealText, q);
     sealCell.appendChild(sealSpan);
     tr.appendChild(sealCell);
 
@@ -984,6 +1010,7 @@ function closeToggle() {
 }
 
 function doToggle() {
+  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
   // snapshot id first, then close
   const tid = pendingId;
   document.getElementById('dlg-toggle').classList.remove('show');
@@ -1004,6 +1031,7 @@ function doToggle() {
    MARK（標記櫃號）
 ══════════════════════════════ */
 function doMark() {
+  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
   const tid = pendingId;
   document.getElementById('dlg-toggle').classList.remove('show');
   pendingId = null;
@@ -1022,6 +1050,7 @@ function doMark() {
    UNDO
 ══════════════════════════════ */
 function undoLast() {
+  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
   if (!lastCh) { toast('沒有可復原的操作', 'warn'); return; }
   const idx = rows.findIndex(x => x.id === lastCh.id);
   if (idx >= 0) {
@@ -1037,6 +1066,7 @@ function undoLast() {
 function askReset()  { document.getElementById('dlg-reset').classList.add('show'); }
 function closeReset(){ document.getElementById('dlg-reset').classList.remove('show'); }
 function doReset() {
+  if (manualAdding) { toast('新增同步中，請稍候', 'warn'); return; }
   closeReset();
   rows = rows.map(r => ({...r, done:false, marked:false}));
   save(); sbDebouncedUpdate(); lastCh = null;
@@ -1088,23 +1118,43 @@ function setFilter(f, el) {
 /* ══════════════════════════════
    MANUAL ADD
 ══════════════════════════════ */
-function manualAdd() {
+async function manualAdd() {
+  if (CTRAuth.readSession()?.role !== 'office') {
+    alert('權限不足，無法手動新增貨櫃。請聯絡內場人員。'); return;
+  }
+  if (manualAdding) return;
   const cno = document.getElementById('m-cno').value.trim().toUpperCase();
   if (!cno) { toast('請輸入國際櫃號', 'warn'); return; }
-  rows.unshift({
-    id: Date.now(), done: false,
-    seq:  document.getElementById('m-seq').value.trim(),
-    cno,
-    esn:  document.getElementById('m-esn').value.trim().toUpperCase(),
-    esn2: '',
-    seal: document.getElementById('m-seal').value.trim(),
-    loc:  document.getElementById('m-loc').value.trim().toUpperCase(),
-    size: document.getElementById('m-size').value,
-  });
-  save(); render();
-  ['m-seq','m-cno','m-esn','m-seal','m-loc'].forEach(id => document.getElementById(id).value = '');
-  document.getElementById('m-size').value = '';
-  toast(`＋ 已新增 ${cno}`);
+  const entry = { id: Date.now(), done:false, marked:false,
+    seq:document.getElementById('m-seq').value.trim(), cno,
+    esn:document.getElementById('m-esn').value.trim().toUpperCase(), esn2:'',
+    seal:document.getElementById('m-seal').value.trim(),
+    loc:document.getElementById('m-loc').value.trim().toUpperCase(),
+    size:document.getElementById('m-size').value };
+  manualAdding = true;
+  const button = document.querySelector('.madd'); button.disabled = true;
+  try {
+    const headers = {'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
+    const read = await fetch(`${SB_URL}/rest/v1/sessions?date=eq.${todayStr()}&order=updated_at.desc&limit=1`, {headers});
+    if (!read.ok) throw new Error('無法讀取雲端資料');
+    const existing = (await read.json())[0];
+    const payload = {rows:[entry,...(existing?.rows || [])], updated_by:`${window._currentUser || ''}|已新增貨櫃|${deviceId}`, updated_at:new Date().toISOString()};
+    let url = `${SB_URL}/rest/v1/sessions`, method = 'POST';
+    if (existing) {
+      method = 'PATCH';
+      url += `?id=eq.${encodeURIComponent(existing.id)}&updated_at=eq.${encodeURIComponent(existing.updated_at)}`;
+    } else Object.assign(payload,{date:todayStr(), voyage:document.getElementById('bar-voyage').textContent, created_by:payload.updated_by});
+    const response = await fetch(url,{method,headers,body:JSON.stringify(payload)});
+    if (!response.ok) throw new Error('雲端新增失敗，請確認權限或網路');
+    const saved = (await response.json())[0];
+    if (!saved) throw new Error('雲端資料已變動，請再按一次新增');
+    sbSessionId = saved.id; sbLastUpdatedAt = saved.updated_at; rows = saved.rows;
+    if (saved.voyage) { document.getElementById('bar-voyage').textContent = saved.voyage; localStorage.setItem('ctr4-voyage',saved.voyage); }
+    save(); render();
+    ['m-seq','m-cno','m-esn','m-seal','m-loc','m-size'].forEach(id => document.getElementById(id).value = '');
+    showSyncStatus('☁️ 已新增貨櫃'); toast(`＋ 已新增 ${cno}`);
+  } catch(e) { alert(e.message || '新增失敗，請稍後再試'); }
+  finally { manualAdding = false; button.disabled = false; }
 }
 
 /* ══════════════════════════════
