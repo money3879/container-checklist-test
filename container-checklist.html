@@ -100,7 +100,7 @@ thead th {
   padding:6px 5px; text-align:left;
   border-bottom:2px solid #1a7bbf;
   border-right:1px solid rgba(0,0,0,.10);
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; overflow:hidden; text-overflow:clip;
 }
 thead th:first-child { padding-left:10px }
 thead th:last-child  { border-right:none; text-align:center }
@@ -127,14 +127,14 @@ td:last-child  { border-right:none; text-align:center }
 
 /* ── cell content ── */
 .c-seq-val  { font-family:var(--mono); font-size:.78rem; color:#333333; display:block;
-              white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+              white-space:nowrap; overflow:hidden; text-overflow:clip }
 .c-cno-val  { font-family:var(--mono); font-weight:800; font-size:1.05rem; color:#cc2222;
-              display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+              display:block; white-space:nowrap; overflow:hidden; text-overflow:clip }
 .c-cno-dup  { color:#e00000 !important; font-weight:900 }  /* 後四碼文字色，格子背景另外處理 */   /* 後四碼重複 */
 .c-esn1     { font-family:var(--mono); font-size:1.05rem; color:#111111; display:block; line-height:1.5 }
 .c-esn2     { font-family:var(--mono); font-size:1.0rem; color:#333333; display:block; line-height:1.5; margin-top:1px }
 .c-seal-val { font-family:var(--mono); font-size:.88rem; color:#111111;
-              white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block }
+              white-space:nowrap; overflow:hidden; text-overflow:clip; display:block }
 .c-loc-val  { font-family:var(--mono); font-size:.65rem; color:#333333; display:block }
 .c-loc-rep  { font-family:var(--mono); font-size:.65rem; color:rgba(0,0,0,.15); display:block }  /* 合併格效果：重複 loc 淡顯 */
 .td-dup-cno  { background:#fff176 !important }
@@ -269,7 +269,7 @@ html.is-ios .table-wrap .c-seal-val { white-space:normal; overflow:visible; text
 html.is-android .bar-stats { gap:4px; padding-left:6px; padding-right:6px; flex-wrap:nowrap; }
 html.is-android .bar-stats .stat { font-size:.65rem; white-space:nowrap; flex-shrink:0; }
 html.is-android .bar-stats .stat b { font-size:.82rem; }
-html.is-android #sync-status2 { min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:.62rem !important; }
+html.is-android #sync-status2 { min-width:0; overflow:hidden; text-overflow:clip; font-size:.62rem !important; }
 /* 僅 Android 手機：明確鎖定五欄寬度、文字縮放及資料列高度 */
 html.is-android, html.is-android body {
   -webkit-text-size-adjust: none !important;
@@ -280,15 +280,15 @@ html.is-android .bar:first-child .app-title { font-size:.78rem; letter-spacing:1
 html.is-android .bar:first-child .tbtn { padding:7px 9px; font-size:.78rem; border-radius:5px }
 html.is-android .bar:first-child .tbtn-import { padding-left:9px; padding-right:9px }
 
-/* Android 五欄指定比例：國際櫃號31%／海關封條31%／大陸封條19%／卸存地12%／尺寸7% */
+/* Android 五欄指定比例：國際櫃號31%／海關封條31%／大陸封條15%／卸存地16%／尺寸7% */
 html.is-android .table-wrap { width:100%; overflow-x:hidden }
 html.is-android .table-wrap table {
   width:100% !important; min-width:0 !important; table-layout:fixed !important;
 }
 html.is-android .table-wrap table col.c-cno  { width:31% !important }
 html.is-android .table-wrap table col.c-esn  { width:31% !important }
-html.is-android .table-wrap table col.c-seal { width:19% !important }
-html.is-android .table-wrap table col.c-loc  { width:12% !important }
+html.is-android .table-wrap table col.c-seal { width:15% !important }
+html.is-android .table-wrap table col.c-loc  { width:16% !important }
 html.is-android .table-wrap table col.c-size { width:7% !important }
 html.is-android .table-wrap table thead th { padding:6px 2px !important; font-size:.62rem !important; line-height:1.1 !important; letter-spacing:0 !important; white-space:normal !important; overflow:visible !important; text-overflow:clip !important; overflow-wrap:anywhere !important }
 html.is-android .table-wrap table thead th:first-child { padding-left:5px !important }
@@ -302,7 +302,7 @@ html.is-android .table-wrap table tbody td { font-size:.78rem !important; overfl
 html.is-android .table-wrap table tbody td:first-child { padding-left:5px !important }
 html.is-android .table-wrap table tbody td .c-cno-val {
   font-size:1rem !important; line-height:1.2 !important; display:block !important;
-  white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important;
+  white-space:nowrap !important; overflow:hidden !important; text-overflow:clip !important;
   overflow-wrap:normal !important; word-break:keep-all !important;
 }
 html.is-android .table-wrap table tbody td .c-esn1,
@@ -331,6 +331,12 @@ html.is-android .table-wrap table tbody td .sizetag {
   html.is-android .bar:first-child .app-title { font-size:.72rem; letter-spacing:0 }
   html.is-android thead th { font-size:.65rem; padding-left:5px; padding-right:5px }
 }
+
+html body .table-wrap table thead th { white-space:normal !important; overflow:visible !important; overflow-wrap:anywhere !important; }
+html body .table-wrap table tbody td { overflow:visible !important; }
+html body .table-wrap table tbody td :is(.c-cno-val,.c-seq-val,.c-loc-val,.c-loc-rep,.sizetag) { white-space:nowrap !important; overflow:visible !important; word-break:normal !important; overflow-wrap:normal !important; }
+html body .table-wrap table tbody td :is(.c-esn1,.c-esn2,.c-seal-val) { white-space:normal !important; overflow:visible !important; overflow-wrap:anywhere !important; word-break:break-word !important; }
+html.is-android #sync-status2 { white-space:normal !important; overflow:visible !important; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -836,6 +842,26 @@ function save() { localStorage.setItem('ctr4-rows', JSON.stringify(rows)); }
 /* ══════════════════════════════
    RENDER
 ══════════════════════════════ */
+function fitChecklistCells() {
+  const mobile = document.documentElement.matches('.is-ios, .is-android');
+  const selector = '#tbody :is(.c-cno-val,.c-seq-val,.c-loc-val,.c-loc-rep,.sizetag)' + (mobile ? ', #tbody .c-seal-val' : '');
+  document.querySelectorAll(selector).forEach(el => {
+    el.style.removeProperty('font-size');
+    const td = el.closest('td'), cs = getComputedStyle(td);
+    const available = td.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (available <= 1) return;
+    const base = parseFloat(getComputedStyle(el).fontSize);
+    const probe = el.cloneNode(true);
+    probe.style.cssText = 'position:absolute!important;visibility:hidden!important;display:inline-block!important;width:max-content!important;max-width:none!important;white-space:nowrap!important;overflow:visible!important;';
+    td.appendChild(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    if (width > available) el.style.setProperty('font-size', Math.max(1, base * (available - 1) / width) + 'px', 'important');
+  });
+}
+window.addEventListener('resize', fitChecklistCells);
+window.addEventListener('load', fitChecklistCells);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitChecklistCells);
 function render() {
   const q = qStr.trim().toUpperCase();
   const tbody = document.getElementById('tbody');
@@ -923,7 +949,7 @@ function render() {
     const sealSpan = document.createElement('span');
     sealSpan.className = 'c-seal-val';
     const sealText = String(r.seal || '—');
-    if (document.documentElement.classList.contains('is-ios')) {
+    if (document.documentElement.matches('.is-ios, .is-android')) {
       // 每六個字元換行，原始封條與搜尋資料不變。
       const chars = Array.from(sealText);
       for (let i = 0; i < chars.length; i += 6) {
@@ -952,6 +978,7 @@ function render() {
     tbody.appendChild(tr);
   });
 
+  fitChecklistCells();
   /* stats */
   const total = rows.length, done = rows.filter(r => r.done).length;
   const remaining = total - done;
