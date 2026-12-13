@@ -105,6 +105,13 @@ main { padding:20px 16px }
   flex:1; padding:10px; background:#1a7bbf; color:#fff; border:none;
   border-radius:8px; font-size:.85rem; font-weight:800; cursor:pointer; font-family:inherit;
 }
+
+main {max-width:1000px;margin:auto}
+.app-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+.app-card {text-decoration:none;min-width:0}
+.app-icon {font-size:2rem;color:#1a7bbf}
+.basic-title {margin-top:28px;padding-top:20px;border-top:1px solid #ddd}
+@media(max-width:360px){.app-card{padding:14px 10px}.app-grid{gap:8px}}
 </style>
 </head>
 <body>
@@ -121,7 +128,7 @@ main { padding:20px 16px }
 </div>
 
 <main>
-  <div class="section-title">可使用的系統</div>
+  <div class="section-title">作業管理</div>
   <div class="app-grid">
 
     <div class="app-card" onclick="location.href='container-checklist.html'">
@@ -136,6 +143,14 @@ main { padding:20px 16px }
       <div class="app-desc">依收貨人自動產生中華民國海關艙單，支援收貨人與艙號管理</div>
     </div>
 
+  </div>
+
+  <div class="section-title basic-title">基本資料管理</div>
+  <div class="app-grid">
+    <a class="app-card" href="ship-data.html"><div class="app-icon">🚢</div><div class="app-name">船舶管理</div><div class="app-desc">船舶及相關設定</div></a>
+    <a class="app-card" href="consignees.html"><div class="app-icon">👥</div><div class="app-name">收貨人管理</div><div class="app-desc">收貨人基本資料</div></a>
+    <a class="app-card" href="location-management.html"><div class="app-icon">📍</div><div class="app-name">卸存地管理</div><div class="app-desc">卸存地及海關分關</div></a>
+    <a class="app-card" href="consignee-export-groups.html"><div class="app-icon">🗂️</div><div class="app-name">收貨人分群管理</div><div class="app-desc">艙單分檔匯出設定</div></a>
   </div>
 </main>
 
