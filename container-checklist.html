@@ -337,6 +337,11 @@ html body .table-wrap table tbody td { overflow:visible !important; }
 html body .table-wrap table tbody td :is(.c-cno-val,.c-seq-val,.c-loc-val,.c-loc-rep,.sizetag) { white-space:nowrap !important; overflow:visible !important; word-break:normal !important; overflow-wrap:normal !important; }
 html body .table-wrap table tbody td :is(.c-esn1,.c-esn2,.c-seal-val) { white-space:normal !important; overflow:visible !important; overflow-wrap:anywhere !important; word-break:break-word !important; }
 html.is-android #sync-status2 { white-space:normal !important; overflow:visible !important; overflow-wrap:anywhere; }
+
+.bar .app-title {flex:0 0 auto;white-space:nowrap}
+.check-nav {flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.check-nav-inner {display:flex;gap:8px;width:max-content;margin-left:auto;align-items:center}
+.check-nav .tbtn {flex:0 0 auto;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -346,10 +351,11 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
   <!-- row 1: title + buttons -->
   <div class="bar">
     <span class="app-title">對單系統</span>
-    <button class="tbtn tbtn-import" onclick="openImport()">📥 匯入</button>
+    <div class="check-nav"><div class="check-nav-inner"><button class="tbtn tbtn-import" onclick="openImport()">📥 匯入</button>
     <button class="tbtn" onclick="location.href='container-history.html'" style="color:#6a4fb0;border-color:rgba(106,79,176,.3)">📋 歷史</button>
+    <button class="tbtn" onclick="openVoyageDashboard()" style="color:#1a7bbf;border-color:#1a7bbf">📊 航次總覽</button>
     <button class="tbtn" id="change-password-btn" onclick="openPasswordDialog()" style="display:none;color:#2255aa;border-color:rgba(34,85,170,.3)">🔑 修改密碼</button>
-    <button class="tbtn" id="home-btn" onclick="returnHome()" style="color:#555555;border-color:rgba(0,0,0,.2)">🏠 回到首頁</button>
+    <button class="tbtn" id="home-btn" onclick="returnHome()" style="color:#555555;border-color:rgba(0,0,0,.2)">🏠 回到首頁</button></div></div>
   </div>
 
   <!-- row 2: voyage -->
@@ -527,6 +533,11 @@ function guardChecklistPageOnHistoryRestore() {
 }
 window.addEventListener('pageshow', guardChecklistPageOnHistoryRestore);
 window.addEventListener('popstate', guardChecklistPageOnHistoryRestore);
+
+function openVoyageDashboard() {
+  if (workBusy || manualAdding) { toast("同步中，請稍候", "warn"); return; }
+  location.href="voyage-dashboard.html";
+}
 
 function returnHome() {
   const session = CTRAuth.readSession();
