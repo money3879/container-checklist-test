@@ -333,6 +333,7 @@ function openDetail(i) {
   document.getElementById('detail-overlay').classList.add('show');
   document.body.classList.add('detail-open');
   fitHistoryCells();
+  document.querySelector('#detail-overlay .detail-panel').scrollTop = 0;
 }
 
 function fitHistoryCells(){
