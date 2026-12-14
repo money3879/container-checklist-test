@@ -1035,7 +1035,7 @@ function normalizeRocDateInput(el) {
   }
 
   // 正確日期一律統一成民國年兩位月日：115/08/25。
-  el.value = toRocDate(iso);
+  el.value = `${Number(iso.slice(0,4))-1911}/${iso.slice(5,7)}/${iso.slice(8,10)}`;
   el.setCustomValidity('');
 }
 
