@@ -401,6 +401,7 @@ table.excel-view tbody:first-of-type td { text-align:center; font-size:.68rem }
 </main>
 
 <script src="./auth.js"></script>
+<script src="./manifest-validator.js"></script>
 <script>
 const TEMPLATE_PATH = './template.xlsx';
 const SB_URL = 'https://nvmhdvmwwxsfvhdmopyh.supabase.co';
@@ -1043,6 +1044,10 @@ function normalizeRocDateInput(el) {
 function generatePreview() {
   clearError();
   window._manifestMatchTrace = [];
+  previewFiles = [];
+  document.getElementById("preview-section").classList.remove("show");
+  const validationErrors = [], validationWarnings = [];
+  window._manifestWarnings = validationWarnings;
 
   const shipId = document.getElementById('f-ship-select').value;
   const voyage = document.getElementById('f-voyage').value.trim();
@@ -1057,13 +1062,16 @@ function generatePreview() {
   if (!shipId) missing.push('請選擇一程船');
   if (!voyage) missing.push('請輸入航次');
   if (!registration) missing.push('請輸入船隻掛號');
-  if (!arrivalDate) missing.push('請輸入時間');
+  if (!arrivalDate) missing.push(arrivalInput.trim() ? '進口日期格式錯誤或日期不存在' : '請輸入時間');
   if (!mooringDate) missing.push('請輸入申請日期');
   if (!locationList.length) missing.push('請至少輸入一個卸存地');
   locationList.forEach(l => {
     if (!l.ship2Name) missing.push(`卸存地「${l.location}」尚未輸入二程船`);
   });
-  if (!uploadedRows) missing.push('請上傳原始 Excel 檔案');
+  const selectedShip = ships.find(s => s.id === shipId);
+  if (!selectedShip?.ship_name?.trim()) missing.push('船舶中文名稱空白');
+  if (!selectedShip?.call_sign?.trim()) missing.push('船舶呼號空白');
+  if (!uploadedRows?.length) missing.push('請上傳原始 Excel 檔案');
   if (missing.length) { showError(missing); return; }
 
   const sample = uploadedRows[0];
@@ -1076,7 +1084,7 @@ function generatePreview() {
   const kSeal       = findKey(['铅封号', '鉛封號']);
   const kPiecesTW   = findKey(['台湾件数', '台灣件數']);
   const kWeightTW   = findKey(['台湾重量', '台灣重量']);
-  const kPieces     = findKey(['件数', '件數']);
+  const kPieces     = keys.find(k => /件数|件數/.test(k) && !/台湾|台灣/.test(k));
   const kWeightRaw  = findKey(['毛重']);
   const kType       = findKey(['柜型', '櫃型']);
   const kLocation   = findKey([
@@ -1128,10 +1136,26 @@ function generatePreview() {
     return prefix + String(Number(digits)+1).padStart(digits.length,'0');
   }
 
-  for (const row of sorted) {
-    const rowLocation = normalizeLocationCode(row[kLocation]);
+  const V = ManifestValidator;
+  const resolved = sorted.map(row => {
+    const raw = String(row[kConsignee] || '').trim();
+    const name = normalizeConsigneeName(extractConsigneeCompanyName(raw) || raw);
+    return {row, ...V.location(normalizeLocationCode(row[kLocation]), consignees.filter(c=>normalizeConsigneeName(c.name)===name).map(c=>normalizeLocationCode(c.location)))};
+  });
+  const seenRows = new Set(), seenCodes = new Set(), seenSeals = new Set();
+  const sourceItems = [];
+  for (const entry of resolved) {
+    const row = entry.row;
+    const rowLocation = entry.code;
+    const label = `第${row.__excelRow || '?'}列：`;
+    if (entry.error) { validationErrors.push(label + entry.error); continue; }
     if (!locationCodes.includes(rowLocation)) continue; // 不在本次要處理的卸存地清單裡，略過
 
+    if (!V.text(row[kConsignee])) validationErrors.push(label+'收貨人名稱空白');
+    if (!locations.some(x=>normalizeLocationCode(x.location_code)===rowLocation)) validationErrors.push(label+'卸存地未建立');
+    const signature = JSON.stringify(keys.filter(k=>!k.startsWith('__')).map(k=>row[k]));
+    if(seenRows.has(signature)) validationErrors.push(label+'完全相同的重複資料列');
+    seenRows.add(signature);
     const rawConsigneeName = String(row[kConsignee] || '').trim();
     // 【固定規則】所有資料（T6 / 非 T6）一律先用「收貨人＋卸存地」找 DB。
     // 收貨人可能是「#統編\n公司名稱」，所以先解析真正公司名稱。
@@ -1218,6 +1242,9 @@ function generatePreview() {
       });
     }
 
+    if (!V.text(match.taiwan_notify_name)) validationErrors.push(label+'台灣通知人空白');
+    if (!/^\d{8}$/.test(V.text(match.tax_id))) validationWarnings.push(label+'收貨人統編空白或非八位數字');
+    if (!V.text(match.address)) validationWarnings.push(label+'收貨人英文地址空白');
     const sealStartKey = String(match.seal_start ?? '').trim().toUpperCase();
     const counterKey = `${normalizeConsigneeName(match.name || consigneeName)}|${rowLocation}|${sealStartKey}`;
     if (!(counterKey in sealCounter)) {
@@ -1236,6 +1263,22 @@ function generatePreview() {
     const containerType = String(row[kType] || '').trim();
     const mappedType = mapContainerTypeForManifest(containerType);
 
+    for (const [name,value,integer] of [['件數',pieces,true],['重量',weight,false]]) {
+      const issue=V.number(value,integer); if(issue) validationErrors.push(label+name+issue);
+    }
+    const code=V.text(intlCode).toUpperCase(), seal=V.text(sealNumRaw);
+    if(code){
+      if(!/^[A-Z]{4}\d{7}$/.test(code)) validationWarnings.push(label+'國際櫃號格式錯誤');
+      else if(!V.checksum(code)) validationWarnings.push(label+'國際櫃號檢查碼錯誤');
+      if(seenCodes.has(code)) validationWarnings.push(label+'國際櫃號重複'); seenCodes.add(code);
+      const peers=resolved.filter(e=>e.row!==row&&V.text(e.row[kIntlCode]).toUpperCase()===code);
+      if(peers.some(e=>e.code&&e.code!==rowLocation)) validationWarnings.push(label+'同一國際櫃號對應不同卸存地');
+      if(peers.some(e=>mapContainerTypeForManifest(e.row[kType])!==mappedType)) validationWarnings.push(label+'同一國際櫃號對應不同貨櫃尺寸');
+    }
+    if(seal){if(seenSeals.has(seal)) validationWarnings.push(label+'大陸封條重複');seenSeals.add(seal);}
+    if(!['22G1','45G1'].includes(mappedType)) validationWarnings.push(label+'貨櫃尺寸空白或不支援');
+    if(V.text(match.unit)&&!['PKG','CTN'].includes(V.text(match.unit).toUpperCase())) validationWarnings.push(label+'件數單位不是 PKG 或 CTN');
+    sourceItems.push({trackNo:intlCode,pieces,weight});
     const cargoDescription = String(match.cargo_description || 'EXPRESS PACKAGE').trim() || 'EXPRESS PACKAGE';
     const locationMaster = locations.find(x => normalizeLocationCode(x.location_code) === rowLocation);
     const unloadingMethod = String(match.unloading_method || '2').trim() || '2';
@@ -1264,6 +1307,7 @@ function generatePreview() {
     });
   }
 
+  if (validationErrors.length) { showError(validationErrors.map(escapeHtml)); return; }
   if (notFound.size) {
     showError([
       '以下收貨人找不到對照資料，請先到「收貨人管理」新增：',
@@ -1303,6 +1347,10 @@ function generatePreview() {
 
   currentLocationTab = Object.keys(manifestByLocation)[0];
   if (!renderLocationTabs()) return;
+  const compare=(a,b,labels)=>V.totals(a).forEach((v,i)=>{if(Math.abs(v-V.totals(b)[i])>1e-8) validationWarnings.push(labels[i]);});
+  const output=Object.values(manifestByLocation).flatMap(x=>x.items);
+  compare(sourceItems,output,['來源與預覽貨櫃數量不一致','來源與預覽總件數不一致','來源與預覽總重量不一致']);
+  compare(output,previewFiles.flatMap(x=>x.items),['分檔後貨櫃數量不一致','分檔後總件數不一致','分檔後總重量不一致']);
   renderPreview();
 }
 
@@ -1366,7 +1414,7 @@ function renderLocationTabs() {
     });
   });
 
-  if (hasMissingGroupMembers) return false;
+  if (hasMissingGroupMembers) { previewFiles = []; return false; }
   if (!previewFiles.length) {
     showError(['沒有可供預覽的分檔資料，請確認卸存地及收貨人分組設定。']);
     return false;
@@ -1775,6 +1823,10 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
   }
 
   const workbookXml = parser.parseFromString(await zip.file('xl/workbook.xml').async('text'), 'application/xml');
+  const requiredSheets = ['建船資料檔','進口艙單印1份','T1快遞貨物訊息','准單(紅紙)-2份','准單申請-1份 ','貨櫃清單-1份','運送第1筆'];
+  const actualSheets = Array.from(workbookXml.getElementsByTagNameNS(NS,'sheet'), x=>x.getAttribute('name'));
+  const missingSheets = requiredSheets.filter(name=>!actualSheets.includes(name));
+  if (missingSheets.length) throw new Error('範本警告：缺少必要工作表，無法完整匯出：'+missingSheets.join('、'));
   const relsXml = parser.parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('text'), 'application/xml');
 
   // 移除 calcChain 關聯。
@@ -4134,6 +4186,27 @@ function backToEdit() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function confirmManifestWarnings(warnings) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.style.cssText = 'width:min(560px,90vw);max-height:85vh;padding:24px;border:1px solid #aaa;border-radius:12px;color:#222;background:#fff';
+    const heading = document.createElement('h2'); heading.textContent = '艙單資料驗證結果';
+    const summary = document.createElement('p'); summary.textContent = `共有 ${warnings.length} 項警告，請核對後再匯出。`;
+    const list = document.createElement('ul'); list.style.cssText='max-height:45vh;overflow:auto;padding-left:24px;color:#92400e';
+    warnings.forEach(message=>{const li=document.createElement('li');li.textContent=message;list.append(li);});
+    const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:12px;margin-top:20px;flex-wrap:wrap';
+    const back=document.createElement('button'), proceed=document.createElement('button');
+    back.textContent='返回修正';proceed.textContent='確認並繼續匯出';
+    for(const b of [back,proceed]) {b.type='button';b.style.cssText='padding:10px 14px;border:1px solid #aaa;border-radius:6px;cursor:pointer';}
+    proceed.style.background='#1d4ed8';proceed.style.color='#fff';
+    const finish=value=>{dialog.remove();resolve(value);};
+    back.onclick=()=>finish(false);proceed.onclick=()=>finish(true);
+    dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
+    actions.append(back,proceed);dialog.append(heading,summary,list,actions);document.body.append(dialog);
+    if(typeof dialog.showModal==='function'){dialog.showModal();back.focus();}else{dialog.remove();resolve(confirm(warnings.join('\n')+'\n確認並繼續匯出？'));}
+  });
+}
+
 async function exportManifest() {
   const btnEl = document.querySelector('.btn-export');
   const originalText = btnEl.textContent;
@@ -4144,6 +4217,8 @@ async function exportManifest() {
     const previewFile = getCurrentPreviewFile();
     if (!previewFile) throw new Error('找不到目前選取的預覽檔案，請重新產生預覽。');
     const meta = window._manifestMeta;
+    const warnings = window._manifestWarnings || [];
+    if (warnings.length && !await confirmManifestWarnings(warnings)) return;
     const outBuf = await buildManifestXlsx(previewFile.loc, previewFile.items);
     const filename = previewFile.grouped
       ? `${meta.registration}艙單+准單+貨櫃清單+運送單(${previewFile.loc})-${previewFile.fileNumber}.xlsx`
