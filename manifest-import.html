@@ -1149,10 +1149,14 @@ function generatePreview() {
     const rowLocation = entry.code;
     const label = `第${row.__excelRow || '?'}列：`;
     if (entry.error) { validationErrors.push(label + entry.error); continue; }
+    if (!locations.some(x=>normalizeLocationCode(x.location_code)===rowLocation)) {
+      validationWarnings.push(label+'國際櫃號：'+(V.text(row[kIntlCode])||'（空白）')+'，卸存地：'+rowLocation+'，此卸存地不存在於卸存地管理，已略過該筆資料。');
+      continue;
+    }
     if (!locationCodes.includes(rowLocation)) continue; // 不在本次要處理的卸存地清單裡，略過
 
     if (!V.text(row[kConsignee])) validationErrors.push(label+'收貨人名稱空白');
-    if (!locations.some(x=>normalizeLocationCode(x.location_code)===rowLocation)) validationErrors.push(label+'卸存地未建立');
+
     const signature = JSON.stringify(keys.filter(k=>!k.startsWith('__')).map(k=>row[k]));
     if(seenRows.has(signature)) validationErrors.push(label+'完全相同的重複資料列');
     seenRows.add(signature);
@@ -1322,7 +1326,7 @@ function generatePreview() {
   });
 
   if (!Object.keys(manifestByLocation).length) {
-    showError(['沒有任何資料符合指定的卸存地，請確認輸入的卸存地是否正確']);
+    showError(['沒有任何資料符合指定的卸存地，請確認輸入的卸存地是否正確', ...validationWarnings.map(escapeHtml)]);
     return;
   }
 
