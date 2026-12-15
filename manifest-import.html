@@ -4189,7 +4189,7 @@ function backToEdit() {
 function confirmManifestWarnings(warnings) {
   return new Promise(resolve => {
     const dialog = document.createElement('dialog');
-    dialog.style.cssText = 'width:min(560px,90vw);max-height:85vh;padding:24px;border:1px solid #aaa;border-radius:12px;color:#222;background:#fff';
+    dialog.style.cssText = 'width:min(560px,90vw);max-height:75vh;position:fixed;top:12vh;bottom:auto;left:0;right:0;margin:0 auto;overflow:auto;box-sizing:border-box;padding:24px;border:1px solid #aaa;border-radius:12px;color:#222;background:#fff';
     const heading = document.createElement('h2'); heading.textContent = '艙單資料驗證結果';
     const summary = document.createElement('p'); summary.textContent = `共有 ${warnings.length} 項警告，請核對後再匯出。`;
     const list = document.createElement('ul'); list.style.cssText='max-height:45vh;overflow:auto;padding-left:24px;color:#92400e';
