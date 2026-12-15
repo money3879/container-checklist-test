@@ -463,7 +463,7 @@ async function init() {
       fetch(`${SB_URL}/rest/v1/consignees?select=*`, {
         headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
       }),
-      fetch(`${SB_URL}/rest/v1/locations?select=location_code,location_display_name,g19_transfer_text&order=location_code.asc`, {
+      fetch(`${SB_URL}/rest/v1/locations?select=location_code,location_display_name,g19_transfer_text,container_list_mark&order=location_code.asc`, {
         headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
       }),
       fetch(`${SB_URL}/rest/v1/consignee_export_groups?select=*&order=sort_order.asc`, { headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY } }),
@@ -2606,6 +2606,31 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
   const cargo = await loadSheetXmlByName('貨櫃清單-1份');
   // 卸存地主檔：依網站選擇的卸存地代碼，將完整顯示名稱寫入貨櫃清單 C4:D4。
   cargo.api.setValue('C4', locationDisplayName);
+  // T1 轉運標記：複製 D2 原始樣式，只改字體大小。
+  const containerListMark = String(locations.find(x => normalizeLocationCode(x.location_code) === normalizeLocationCode(loc))?.container_list_mark || '').trim();
+  if (containerListMark) {
+    cargo.api.setValue('D2', containerListMark);
+    const cell = cargo.api.findCell(cargo.api.getRow(2), 'D2');
+    const fonts = stylesXml?.getElementsByTagNameNS(NS, 'fonts')[0];
+    const cellXfs = stylesXml?.getElementsByTagNameNS(NS, 'cellXfs')[0];
+    const baseXf = cellXfs?.children[Number(cell.getAttribute('s') || 0)];
+    const baseFont = fonts?.children[Number(baseXf?.getAttribute('fontId') || 0)];
+    if (!baseXf || !baseFont) throw new Error('貨櫃清單 D2 找不到原始字型樣式');
+    const font = baseFont.cloneNode(true);
+    let sz = font.getElementsByTagNameNS(NS, 'sz')[0];
+    if (!sz) { sz = stylesXml.createElementNS(NS, 'sz'); font.appendChild(sz); }
+    sz.setAttribute('val', '18');
+    const fontId = fonts.children.length;
+    fonts.appendChild(font);
+    fonts.setAttribute('count', String(fonts.children.length));
+    const xf = baseXf.cloneNode(true);
+    xf.setAttribute('fontId', String(fontId));
+    xf.setAttribute('applyFont', '1');
+    const styleId = cellXfs.children.length;
+    cellXfs.appendChild(xf);
+    cellXfs.setAttribute('count', String(cellXfs.children.length));
+    cell.setAttribute('s', String(styleId));
+  }
 
   // 讀取 Template「貨櫃清單-1份」J9 的實際內容，後續所有貨櫃資料列 J 欄都沿用此值。
   // J9 可能是 Excel shared string，因此這裡同時支援 inlineStr、shared string 與一般文字/數值。
@@ -4176,7 +4201,7 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
   }
 
   // 若本次有建立運送單專用數字格式，將更新後的 styles.xml 寫回輸出檔。
-  if (stylesXml && transportN5StyleCache.size) {
+  if (stylesXml && (containerListMark || transportN5StyleCache.size)) {
     zip.file('xl/styles.xml', serializer.serializeToString(stylesXml));
   }
 
