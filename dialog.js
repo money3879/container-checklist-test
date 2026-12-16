@@ -97,3 +97,38 @@
     }
   },true);
 })();
+
+/* Modal isolation: lock background interaction and scrolling for every shared overlay. */
+(() => {
+  const selector='.dlg-overlay,.confirm-overlay,.overlay,.import-overlay,dialog[open]';
+  const visible=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
+  const current=()=>{const a=[...document.querySelectorAll(selector)].filter(e=>visible(e)&&(e.matches('dialog[open]')||e.querySelector('.dlg-box,.confirm-box,.dialog,.ipanel,.detail-panel')));return a.filter(e=>e.matches('dialog[open]')).at(-1)||a.at(-1);};
+  const panel=e=>e.matches('dialog')?e:e.querySelector('.dlg-box,.confirm-box,.dialog,.ipanel,.detail-panel');
+  let top=null, saved=null, changed=[];
+  function restoreInert(){for(const e of changed)e.inert=false;changed=[];}
+  function isolate(e){for(let n=e;n&&n!==document.body;n=n.parentElement){for(const sibling of n.parentElement.children){if(sibling!==n&&!sibling.inert){sibling.inert=true;changed.push(sibling);}}}}
+  function sync(){
+    const next=current();if(next===top)return;
+    restoreInert();top=next;
+    if(next){
+      if(!saved){saved={x:window.scrollX,y:window.scrollY,styles:['position','top','left','width','overflow'].map(k=>[k,document.body.style.getPropertyValue(k),document.body.style.getPropertyPriority(k)])};
+        document.body.style.setProperty('position','fixed','important');document.body.style.setProperty('top',-saved.y+'px','important');document.body.style.setProperty('left',-saved.x+'px','important');document.body.style.setProperty('width','100%','important');document.body.style.setProperty('overflow','hidden','important');document.documentElement.classList.add('ctr-modal-locked');}
+      isolate(next);
+      const p=panel(next);if(p&&!next.matches('dialog')){p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');}
+      if(p&&!p.contains(document.activeElement)){p.tabIndex=-1;p.focus({preventScroll:true});}
+    }else if(saved){const old=saved;saved=null;for(const [k,v,priority] of old.styles){if(v)document.body.style.setProperty(k,v,priority);else document.body.style.removeProperty(k);}document.documentElement.classList.remove('ctr-modal-locked');window.scrollTo(old.x,old.y);}
+  }
+  const block=e=>{e.preventDefault();e.stopImmediatePropagation();};
+  function guard(e){const modal=current();if(!modal)return;const p=panel(modal);if(!p||!p.contains(e.target))block(e);}
+  for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','dblclick','contextmenu','touchstart','touchend','wheel','touchmove'])window.addEventListener(type,guard,{capture:true,passive:false});
+  window.addEventListener('focusin',e=>{const m=current();const p=m&&panel(m);if(p&&!p.contains(e.target)){e.stopImmediatePropagation();p.tabIndex=-1;p.focus({preventScroll:true});}},true);
+  window.addEventListener('keydown',e=>{
+    const m=current(),p=m&&panel(m);if(!p)return;
+    if(e.key==='Tab'){
+      const nodes=[...p.querySelectorAll('button,input,select,textarea,a[href],[tabindex],[contenteditable=true]')].filter(n=>!n.disabled&&n.tabIndex>=0&&visible(n)&&!n.closest('[inert]'));
+      const i=nodes.indexOf(document.activeElement);
+      if(!nodes.length||i<0||(e.shiftKey?i===0:i===nodes.length-1)){block(e);(nodes.length?nodes[e.shiftKey?nodes.length-1:0]:p).focus({preventScroll:true});}
+    }else if(!p.contains(e.target))block(e);
+  },true);
+  document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(sync).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','open']});sync();});
+})();
