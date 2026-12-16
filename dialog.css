@@ -1,0 +1,17 @@
+.ctr-dialog{box-sizing:border-box;width:min(560px,calc(100% - 32px));max-height:85vh;max-height:85dvh;padding:24px;border:1px solid #cbd5e1;border-radius:14px;background:#fff;color:#1e293b;box-shadow:0 16px 50px #0004;font:16px/1.5 system-ui,sans-serif;margin:auto;overflow:auto;}
+.ctr-dialog::backdrop{background:rgba(15,23,42,.48)}
+.ctr-dialog form{display:flex;flex-direction:column;gap:16px;margin:0}
+.ctr-dialog h2{font-size:20px;margin:0;font-weight:700;color:#1e293b}
+.ctr-dialog-message{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;font-size:15px;user-select:text}
+.ctr-dialog-input{box-sizing:border-box;width:100%;font:inherit;padding:10px;border:1px solid #94a3b8;border-radius:8px;color:#1e293b;background:white}
+.ctr-dialog-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.ctr-dialog-actions button{font:600 15px/1.4 system-ui,sans-serif;min-width:80px;min-height:44px;padding:10px 16px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#334155;cursor:pointer}
+.ctr-dialog-actions .ctr-dialog-primary{background:#2563eb;border-color:#2563eb;color:#fff}
+.ctr-dialog-actions button:focus,.ctr-dialog-input:focus{outline:3px solid #60a5fa;outline-offset:3px}
+.dlg-btns button:focus-visible,.confirm-btns button:focus-visible,.dlgbuttons button:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+
+/* Shared appearance for existing forms; preserve their responsive widths and semantic button colors. */
+.dlg-overlay,.confirm-overlay,.overlay,.import-overlay{background:rgba(15,23,42,.48)!important}
+.dlg-overlay .dlg-box,.confirm-overlay .confirm-box,.overlay .dialog,.import-overlay .ipanel,.overlay .detail-panel{border-radius:14px!important;box-shadow:0 16px 50px #0004;border:1px solid #cbd5e1;max-height:85vh;max-height:85dvh;overflow:auto}
+.dlg-btns button,.confirm-btns button,.dlgbuttons button,.iactions button,.detail-panel .close-btn{border-radius:8px!important;min-height:44px}
+.dlg-btns button:focus-visible,.confirm-btns button:focus-visible,.dlgbuttons button:focus-visible,.iactions button:focus-visible,.detail-panel .close-btn:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}

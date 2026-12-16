@@ -113,6 +113,8 @@ main {max-width:1000px;margin:auto}
 .basic-title {margin-top:28px;padding-top:20px;border-top:1px solid #ddd}
 @media(max-width:360px){.app-card{padding:14px 10px}.app-grid{gap:8px}}
 </style>
+<link rel="stylesheet" href="./dialog.css">
+<script src="./dialog.js"></script>
 </head>
 <body>
 
@@ -238,7 +240,7 @@ async function submitPwdChange() {
   errEl.textContent = ''; btnEl.textContent = '處理中…'; btnEl.disabled = true;
   try {
     await CTRAuth.changePassword(oldPw, newPw);
-    closePwdDlg(); alert('✅ 密碼已修改成功');
+    closePwdDlg(); CTRDialog.alert('✅ 密碼已修改成功');
   } catch (e) {
     errEl.textContent = e.message || '密碼修改失敗，請稍後再試';
   } finally { btnEl.textContent = '確認修改'; btnEl.disabled = false; }

@@ -242,6 +242,8 @@ table.excel-view tbody:first-of-type td { text-align:center; font-size:.68rem }
   border-radius:8px; font-size:.85rem; color:#555555; cursor:pointer; font-family:inherit;
 }
 </style>
+<link rel="stylesheet" href="./dialog.css">
+<script src="./dialog.js"></script>
 </head>
 <body>
 
@@ -4216,7 +4218,7 @@ function backToEdit() {
 }
 
 function confirmManifestWarnings(warnings) {
-  return window.confirm('艙單資料驗證結果\n共有 ' + warnings.length + ' 項警告，請核對後再匯出。\n\n' + warnings.map((message, i) => (i + 1) + '. ' + message).join('\n') + '\n\n按確定繼續匯出，按取消返回修正。');
+  return CTRDialog.confirm('共有 '+warnings.length+' 項警告，請核對後再匯出。\n\n'+warnings.map((m,i)=>(i+1)+'. '+m).join('\n'), {title:'艙單資料驗證結果',ok:'確認並匯出',cancel:'返回修正'});
 }
 
 async function exportManifest() {
@@ -4237,7 +4239,7 @@ async function exportManifest() {
       : `${meta.registration}艙單+准單+貨櫃清單+運送單(${previewFile.loc}).xlsx`;
     downloadManifestFile(outBuf, filename);
   } catch(err) {
-    alert('匯出失敗：' + err.message);
+    CTRDialog.alert('匯出失敗：' + err.message);
     console.error(err);
   } finally {
     btnEl.textContent = originalText;

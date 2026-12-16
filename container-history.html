@@ -135,6 +135,8 @@ html.is-android .session-meta span{min-width:0;overflow-wrap:anywhere}
 .detail-panel .fit-value{display:block;width:100%;white-space:nowrap}
 body.detail-open{overflow:hidden}
 </style>
+<link rel="stylesheet" href="./dialog.css">
+<script src="./dialog.js"></script>
 </head>
 <body>
 
@@ -359,7 +361,7 @@ let pendingDeleteIdx = null;
 
 function askDelete(i) {
   if (CTRAuth.readSession()?.role !== 'office') {
-    alert('無法刪除：外場帳號沒有刪除歷史紀錄的權限。');
+    CTRDialog.alert('無法刪除：外場帳號沒有刪除歷史紀錄的權限。');
     return;
   }
   pendingDeleteIdx = i;
@@ -386,7 +388,7 @@ async function doDelete() {
   if (pendingDeleteIdx === null) return;
   if (CTRAuth.readSession()?.role !== 'office') {
     closeDeleteConfirm();
-    alert('無法刪除：外場帳號沒有刪除歷史紀錄的權限。');
+    CTRDialog.alert('無法刪除：外場帳號沒有刪除歷史紀錄的權限。');
     return;
   }
   const s = allSessions[pendingDeleteIdx];
@@ -403,7 +405,7 @@ async function doDelete() {
     }
     const deletedRows = await res.json().catch(() => []);
     if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
-      alert('無法刪除：資料庫未允許刪除此筆歷史紀錄，紀錄仍會保留。');
+      CTRDialog.alert('無法刪除：資料庫未允許刪除此筆歷史紀錄，紀錄仍會保留。');
       return;
     }
 
@@ -411,7 +413,7 @@ async function doDelete() {
     allSessions = allSessions.filter(x => x.id !== s.id);
     renderList();
   } catch(e) {
-    alert((e.message || '刪除失敗') + '。歷史紀錄未從畫面移除，請確認權限或網路連線。');
+    CTRDialog.alert((e.message || '刪除失敗') + '。歷史紀錄未從畫面移除，請確認權限或網路連線。');
   }
 }
 

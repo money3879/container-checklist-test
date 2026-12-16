@@ -40,9 +40,9 @@
       return;
     }
     if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
-      alert('請使用 Safari 開啟本系統，點選下方「分享」按鈕，再選擇「加入主畫面」，最後按「新增」。');
+      await CTRDialog.alert('請使用 Safari 開啟本系統，點選下方「分享」按鈕，再選擇「加入主畫面」，最後按「新增」。');
     } else {
-      alert('若尚未出現安裝選項，請使用 Chrome 開啟本系統，點選右上角「⋮」，選擇「安裝應用程式」或「新增至主畫面」。');
+      await CTRDialog.alert('若尚未出現安裝選項，請使用 Chrome 開啟本系統，點選右上角「⋮」，選擇「安裝應用程式」或「新增至主畫面」。');
     }
   });
 })();

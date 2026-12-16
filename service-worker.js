@@ -1,6 +1,6 @@
 'use strict';
-const CACHE_NAME = 'container-field-pwa-test-v7';
-const APP_SHELL = ['./container-checklist.html', './voyage-dashboard.html', './auth.js', './pwa-client.js', './pwa-manifest.webmanifest', './icons/pwa-192.png', './icons/pwa-512.png', './icons/pwa-maskable-512.png'];
+const CACHE_NAME = 'container-field-pwa-test-v8';
+const APP_SHELL = ['./container-checklist.html', './voyage-dashboard.html', './auth.js', './dialog.js', './dialog.css', './pwa-client.js', './pwa-manifest.webmanifest', './icons/pwa-192.png', './icons/pwa-512.png', './icons/pwa-maskable-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

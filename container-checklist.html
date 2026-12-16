@@ -343,6 +343,8 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
 .check-nav-inner {display:flex;gap:8px;width:max-content;margin-left:auto;align-items:center}
 .check-nav .tbtn {flex:0 0 auto;white-space:nowrap}
 </style>
+<link rel="stylesheet" href="./dialog.css">
+<script src="./dialog.js"></script>
 </head>
 <body>
 
@@ -673,7 +675,7 @@ async function switchVoyage(id) {
   if(workBusy || manualAdding){el.value=sbSessionId || '';toast('同步中，請稍候','warn');return;}
   workBusy=true; workEpoch++; el.disabled=true;
   try { const item=id?await readSession(id):null; if(id && (!item || item.date!==todayStr())) throw new Error('航次已不存在'); applySession(item,true); showSyncStatus('☁️ 已切換航次'); }
-  catch(e){el.value=sbSessionId || '';alert(e.message);}
+  catch(e){el.value=sbSessionId || '';CTRDialog.alert(e.message);}
   finally{workBusy=false;el.disabled=false;}
 }
 async function sbLoadToday(){ await sbPollUpdates(true); }
@@ -700,7 +702,7 @@ async function sbUploadFull(imp,voyage) {
   const matches=list.filter(x=>voyageKey(x.voyage)===voyageKey(voyage));
   if(matches.length>1) throw new Error('已有多筆同名航次，請先至歷史紀錄確認');
   const existing=matches[0];
-  if(existing && !confirm(`今日已有航次 ${voyage}，重新匯入將清除原本對單進度，確定覆蓋？`)) return false;
+  if(existing && !await CTRDialog.confirm(`今日已有航次 ${voyage}，重新匯入將清除原本對單進度，確定覆蓋？`)) return false;
   const actor=`${window._currentUser||''}|已匯入資料|${deviceId}`;
   const payload={rows:imp,voyage,updated_by:actor,updated_at:new Date().toISOString(),expires_at:new Date(Date.now()+48*3600000).toISOString()};
   const saved=(existing?await sessionRequest(`?id=eq.${existing.id}&updated_at=eq.${encodeURIComponent(existing.updated_at)}`,'PATCH',payload):await sessionRequest('','POST',{...payload,date:todayStr(),created_by:actor}))[0];
@@ -720,7 +722,7 @@ async function sbDebouncedUpdate(actionLabel='已更新', changes=[]) {
       if(saved){applySession(saved);showSyncStatus('☁️ '+actionLabel);return;}
     }
     throw new Error('其他裝置正在更新，請重試');
-  }catch(e){sbLastUpdatedAt=null;showSyncStatus('⚠️ 同步失敗，請確認後重試',true);alert(e.message);}
+  }catch(e){sbLastUpdatedAt=null;showSyncStatus('⚠️ 同步失敗，請確認後重試',true);CTRDialog.alert(e.message);}
   finally{workBusy=false; if(sbLastUpdatedAt===null)sbPollUpdates();}
 }
 
@@ -1051,7 +1053,7 @@ function setFilter(f, el) {
 ══════════════════════════════ */
 async function manualAdd() {
   if (CTRAuth.readSession()?.role !== 'office') {
-    alert('權限不足，無法手動新增貨櫃。請聯絡內場人員。'); return;
+    CTRDialog.alert('權限不足，無法手動新增貨櫃。請聯絡內場人員。'); return;
   }
   if (manualAdding || workBusy || !sbSessionId) { toast('請先選擇航次，或等待同步完成','warn'); return; }
   const cno = document.getElementById('m-cno').value.trim().toUpperCase();
@@ -1085,7 +1087,7 @@ async function manualAdd() {
     save(); render();
     ['m-seq','m-cno','m-esn','m-seal','m-loc','m-size'].forEach(id => document.getElementById(id).value = '');
     showSyncStatus('☁️ 已新增貨櫃'); toast(`＋ 已新增 ${cno}`);
-  } catch(e) { alert(e.message || '新增失敗，請稍後再試'); }
+  } catch(e) { CTRDialog.alert(e.message || '新增失敗，請稍後再試'); }
   finally { manualAdding = false; button.disabled = false; }
 }
 
@@ -1212,11 +1214,12 @@ async function doImport() {
 
   if (!imp.length) { toast('沒有找到有效資料', 'warn'); return; }
   if(workBusy || manualAdding) {toast('同步中，請稍候','warn');return;}
-  const voyage=prompt('請確認航次資訊（相同航次請使用相同文字）',importVoyage);
-  if(voyage===null || !voyage.trim()) return;
   workBusy=true; workEpoch++; const btn=document.getElementById('i-ok');btn.disabled=true;
-  try { if(await sbUploadFull(imp,voyage.trim())){closeImport();document.getElementById('fi').value='';toast(`✅ 已匯入 ${imp.length} 筆資料`);showSyncStatus('☁️ 雲端紀錄已就緒');} }
-  catch(e){alert(e.message || '匯入失敗');}
+  try {
+  const voyage=await CTRDialog.prompt('請確認航次資訊（相同航次請使用相同文字）',importVoyage);
+  if(voyage===null || !voyage.trim()) return;
+  if(await sbUploadFull(imp,voyage.trim())){closeImport();document.getElementById('fi').value='';toast(`✅ 已匯入 ${imp.length} 筆資料`);showSyncStatus('☁️ 雲端紀錄已就緒');} }
+  catch(e){CTRDialog.alert(e.message || '匯入失敗');}
   finally{workBusy=false;btn.disabled=false;}
 
 }
