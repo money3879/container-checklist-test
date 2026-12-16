@@ -27,3 +27,10 @@
 .ctr-dialog-footer{padding:8px 4px 4px;border-top:1px solid #e2e8f0;background:inherit}
 .ctr-dialog-footer>.close-btn{width:100%}
 .ctr-split-panel:focus{outline:none}
+
+/* Prevent background scrolling and pointer fall-through while a modal is open. */
+html.ctr-modal-locked{overflow:hidden!important;overscroll-behavior:none!important}
+html.ctr-modal-locked body{overscroll-behavior:none!important}
+.dlg-overlay,.confirm-overlay,.overlay,.import-overlay{overscroll-behavior:contain;}
+html.ctr-modal-locked [inert]{pointer-events:none!important;}
+.ctr-dialog-content{overscroll-behavior:contain;touch-action:pan-x pan-y;}
