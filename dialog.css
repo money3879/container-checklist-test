@@ -34,3 +34,17 @@ html.ctr-modal-locked body{overscroll-behavior:none!important}
 .dlg-overlay,.confirm-overlay,.overlay,.import-overlay{overscroll-behavior:contain;}
 html.ctr-modal-locked [inert]{pointer-events:none!important;}
 .ctr-dialog-content{overscroll-behavior:contain;touch-action:pan-x pan-y;}
+
+/* Touch devices: suppress browser tap highlight and button focus rings, retain input focus. */
+@media (hover: none) and (pointer: coarse) {
+  .ctr-dialog,.dlg-overlay,.confirm-overlay,.overlay,.import-overlay { -webkit-tap-highlight-color: transparent; }
+  .ctr-dialog button,.dlg-overlay button,.confirm-overlay button,.overlay button,.import-overlay button {
+    -webkit-tap-highlight-color: transparent !important;
+    -webkit-user-select: none; user-select: none;
+  }
+  .ctr-dialog button:focus,.ctr-dialog button:focus-visible,
+  .dlg-overlay button:focus,.dlg-overlay button:focus-visible,
+  .confirm-overlay button:focus,.confirm-overlay button:focus-visible,
+  .overlay button:focus,.overlay button:focus-visible,
+  .import-overlay button:focus,.import-overlay button:focus-visible { outline: none !important; }
+}
