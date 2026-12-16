@@ -62,8 +62,14 @@
     const options = { ...(init || {}) };
     const headers = new Headers(options.headers || (input instanceof Request ? input.headers : undefined));
     headers.set('apikey', KEY);
-    if (url.includes('/rest/v1/') || url.includes('/auth/v1/user')) {
+    if (url.includes('/rest/v1/') || url.includes('/auth/v1/user') || url.includes('/functions/v1/')) {
       const s = await refreshIfNeeded();
+      if(s?.access_token && !url.includes('/functions/v1/force-password-change')){
+        const check=await nativeFetch(URL+'/rest/v1/users?select=role,is_active,must_change_password,display_name&auth_user_id=eq.'+encodeURIComponent(s.userId),{headers:{apikey:KEY,Authorization:'Bearer '+s.access_token}});
+        const profiles=await check.json().catch(()=>[]);
+        const p=Array.isArray(profiles)?profiles[0]:null;
+        if(!check.ok||!p||!p.is_active||p.must_change_password||p.role!==s.role){clearSession();window.location.replace('index.html');throw new Error('帳號狀態已變更，請重新登入');}
+      }
       if (s?.access_token) headers.set('Authorization', 'Bearer ' + s.access_token);
       else headers.delete('Authorization');
     }
@@ -145,6 +151,7 @@
     } catch (_) {
       throw new Error('目前密碼不正確，請重新輸入');
     }
+    if (verified.mustChangePassword) { window.location.replace('index.html'); throw new Error('請先完成強制修改密碼'); }
     if (verified.userId !== current.userId) throw new Error('目前登入帳號不一致，請重新登入');
     const s = readSession();
     const r = await nativeFetch(URL + '/auth/v1/user', {
