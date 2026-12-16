@@ -40,7 +40,7 @@ main{padding:16px 14px 90px;max-width:1000px;margin:auto}.intro{font-size:.76rem
 const SB_URL='https://nvmhdvmwwxsfvhdmopyh.supabase.co';
 const SB_KEY='sb_publishable_xTrQflkrs7S01k1GfFExvw_9RDURAS5';
 const session=CTRAuth.requireRoles(['office','field'],'index.html');
-const canEdit=!!session&&session.role==='office';
+const canEdit=!!session&&['office','admin'].includes(session.role);
 let rows=[],editingCode=null;
 const $=id=>document.getElementById(id);
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
