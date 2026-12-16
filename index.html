@@ -109,6 +109,14 @@ body {
   </div>
 
   <button class="login-btn" onclick="doLogin()">登入</button>
+  <section id="force-change" hidden>
+    <p>請先修改初始密碼，才能使用系統。</p>
+    <div class="field"><label for="force-old">目前密碼</label><input type="password" id="force-old" autocomplete="current-password"></div>
+    <div class="field"><label for="force-new">新密碼（至少8個字元）</label><input type="password" id="force-new" autocomplete="new-password"></div>
+    <div class="field"><label for="force-repeat">確認新密碼</label><input type="password" id="force-repeat" autocomplete="new-password"></div>
+    <button class="login-btn" id="force-submit" onclick="forceChange()">確認修改密碼</button>
+    <button type="button" onclick="CTRAuth.logout()">登出</button>
+  </section>
 
   <div class="error-msg" id="error-msg"></div>
 
@@ -131,7 +139,15 @@ async function doLogin() {
   errEl.textContent = ''; btnEl.textContent = '登入中…'; btnEl.disabled = true;
   try {
     const auth = await CTRAuth.login(u, p);
-    if (auth.role === 'office') {
+    if (auth.mustChangePassword) {
+      document.getElementById('username').closest('.field').hidden=true;
+      document.getElementById('password').closest('.field').hidden=true;
+      document.getElementById('password').value='';
+      btnEl.hidden=true; btnEl.style.display='none';
+      document.getElementById('force-change').hidden=false;
+      return;
+    }
+    if (auth.role === 'office' || auth.role === 'admin') {
       window.location.replace('console.html');
     } else if (auth.role === 'field') {
       window.location.replace('container-checklist.html');
@@ -144,6 +160,25 @@ async function doLogin() {
     errEl.textContent = e.message || '登入失敗，請確認帳號密碼';
     btnEl.textContent = '登入'; btnEl.disabled = false;
   }
+}
+async function forceChange(){
+ const err=document.getElementById('error-msg'), btn=document.getElementById('force-submit');
+ const oldPassword=document.getElementById('force-old').value,newPassword=document.getElementById('force-new').value;
+ if(!oldPassword||newPassword.length<8||newPassword===oldPassword||newPassword!==document.getElementById('force-repeat').value){err.textContent='請確認目前密碼、新密碼長度及兩次新密碼一致';return;}
+ btn.disabled=true;err.textContent='';
+ try{
+ const s=CTRAuth.readSession();
+ if(!s?.access_token)throw new Error('請重新登入');
+ const r=await fetch(CTRAuth.URL+'/functions/v1/force-password-change',{method:'POST',headers:{Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify({oldPassword,newPassword})});
+ const b=await r.json();if(!r.ok||!b.ok)throw new Error(b.error||'修改失敗');
+ CTRAuth.clearSession();
+ document.getElementById('force-change').hidden=true;
+ document.getElementById('username').closest('.field').hidden=false;
+ document.getElementById('password').closest('.field').hidden=false;
+ const login=document.querySelector('.login-btn');login.hidden=false;login.style.display='';login.disabled=false;login.textContent='登入';
+ ['force-old','force-new','force-repeat'].forEach(id=>document.getElementById(id).value='');
+ err.textContent='密碼修改成功，請使用新密碼重新登入';
+ }catch(e){err.textContent=e.message||'修改失敗';}finally{btn.disabled=false;}
 }
 </script>
 </body>
