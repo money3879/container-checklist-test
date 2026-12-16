@@ -83,7 +83,7 @@
     if (!res.ok || !data.access_token || !data.user?.id) throw new Error('帳號或密碼錯誤，或測試帳號尚未確認');
     // The public.users table is the role mapping for Supabase Auth users.
     // Match by auth_user_id, not users.id (which is an independent row UUID).
-    const userRes = await nativeFetch(URL + '/rest/v1/users?select=id,username,display_name,role,auth_user_id&auth_user_id=eq.' + encodeURIComponent(data.user.id), {
+    const userRes = await nativeFetch(URL + '/rest/v1/users?select=id,username,display_name,role,auth_user_id,is_active,must_change_password&auth_user_id=eq.' + encodeURIComponent(data.user.id), {
       headers: { apikey: KEY, Authorization: 'Bearer ' + data.access_token }
     });
     const userRows = await userRes.json().catch(() => []);
@@ -92,12 +92,13 @@
       throw new Error('帳號尚未設定系統角色，請聯絡管理者');
     }
     const profile = userRows[0];
+    if (!profile.is_active) { clearSession(); await nativeFetch(URL + '/auth/v1/logout', {method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+data.access_token}}).catch(()=>{}); throw new Error('此帳號已停用，請聯絡管理員'); }
     if (profile.username !== normalized.replace(/@users\.container-checklist\.invalid$/, '')) {
       throw new Error('登入帳號與系統角色資料不一致');
     }
     const session = {
       username: profile.username, displayName: profile.display_name || profile.username,
-      role: profile.role, userId: data.user.id, access_token: data.access_token,
+      role: profile.role, mustChangePassword: profile.must_change_password === true, userId: data.user.id, access_token: data.access_token,
       refresh_token: data.refresh_token, expires_at: data.expires_at || (Math.floor(Date.now()/1000)+(data.expires_in||3600)),
       loginAt: new Date().toISOString()
     };
@@ -112,7 +113,8 @@
       window.location.replace(loginPage || 'index.html');
       return null;
     }
-    if (!allowedRoles.includes(s.role)) {
+    if (s.mustChangePassword) { window.location.replace('index.html'); return null; }
+    if (!allowedRoles.includes(s.role) && !(s.role === 'admin' && allowedRoles.includes('office'))) {
       window.location.replace(s.role === 'field' ? 'container-checklist.html' : 'console.html');
       return null;
     }
