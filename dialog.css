@@ -48,3 +48,8 @@ html.ctr-modal-locked [inert]{pointer-events:none!important;}
   .overlay button:focus,.overlay button:focus-visible,
   .import-overlay button:focus,.import-overlay button:focus-visible { outline: none !important; }
 }
+
+/* Android checklist: keep all toggle action labels on one line. */
+html.is-android #dlg-toggle .dlg-btns { flex-wrap:nowrap; gap:6px; }
+html.is-android #dlg-toggle .dlg-btns button { white-space:nowrap!important; overflow-wrap:normal!important; word-break:keep-all!important; min-width:0; padding-left:6px; padding-right:6px; letter-spacing:0; }
+html.is-android #dlg-toggle .dlg-box { width:min(360px,calc(100vw - 20px)); }
