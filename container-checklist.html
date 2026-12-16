@@ -529,7 +529,7 @@ const _authSession = CTRAuth.requireRoles(['office', 'field'], 'index.html');
 // 還原頁面或歷史紀錄切換時，若登入狀態已清除，立即回到統一登入頁。
 function guardChecklistPageOnHistoryRestore() {
   const current = CTRAuth.readSession();
-  if (!current || !current.access_token || !current.userId || !['office', 'field'].includes(current.role)) {
+  if (!current || !current.access_token || !current.userId || !['office', 'field', 'admin'].includes(current.role)) {
     window.location.replace('index.html');
   }
 }
@@ -543,7 +543,7 @@ function openVoyageDashboard() {
 
 function returnHome() {
   const session = CTRAuth.readSession();
-  if (session?.role === 'office') {
+  if (['office','admin'].includes(session?.role)) {
     window.location.replace('console.html');
   } else {
     // 外場的首頁是外場登入入口；先登出，避免跳轉到內場頁面造成畫面閃現。
@@ -1052,7 +1052,7 @@ function setFilter(f, el) {
    MANUAL ADD
 ══════════════════════════════ */
 async function manualAdd() {
-  if (CTRAuth.readSession()?.role !== 'office') {
+  if (!['office','admin'].includes(CTRAuth.readSession()?.role)) {
     CTRDialog.alert('權限不足，無法手動新增貨櫃。請聯絡內場人員。'); return;
   }
   if (manualAdding || workBusy || !sbSessionId) { toast('請先選擇航次，或等待同步完成','warn'); return; }
