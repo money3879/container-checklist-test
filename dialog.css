@@ -15,3 +15,15 @@
 .dlg-overlay .dlg-box,.confirm-overlay .confirm-box,.overlay .dialog,.import-overlay .ipanel,.overlay .detail-panel{border-radius:14px!important;box-shadow:0 16px 50px #0004;border:1px solid #cbd5e1;max-height:85vh;max-height:85dvh;overflow:auto}
 .dlg-btns button,.confirm-btns button,.dlgbuttons button,.iactions button,.detail-panel .close-btn{border-radius:8px!important;min-height:44px}
 .dlg-btns button:focus-visible,.confirm-btns button:focus-visible,.dlgbuttons button:focus-visible,.iactions button:focus-visible,.detail-panel .close-btn:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+
+/* Fixed heading and actions; only the content area scrolls. */
+.ctr-dialog,.ctr-split-panel{overflow:hidden!important;box-sizing:border-box;max-height:85vh;max-height:85dvh}
+.ctr-dialog form,.ctr-split-panel{display:flex!important;flex-direction:column;min-height:0;max-height:inherit}
+.ctr-dialog form{max-height:calc(85vh - 50px);max-height:calc(85dvh - 50px)}
+.ctr-dialog-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px;}
+.ctr-dialog-content .ctr-dialog-message{max-height:none;overflow:visible}
+.ctr-dialog-content .ctr-dialog-input{margin-top:12px}
+.ctr-dialog form>h2,.ctr-split-panel>h2,.ctr-split-panel>h3,.ctr-dialog-actions,.ctr-dialog-footer{flex:0 0 auto}
+.ctr-dialog-footer{padding:8px 4px 4px;border-top:1px solid #e2e8f0;background:inherit}
+.ctr-dialog-footer>.close-btn{width:100%}
+.ctr-split-panel:focus{outline:none}
