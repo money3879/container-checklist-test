@@ -14,7 +14,7 @@ const $=id=>document.getElementById(id);
 const date=$('date'); const localDate=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 date.value=localDate();
 let generation=0,busy=false,loadedDate='',lastSignature='';
-function guard(){const s=CTRAuth.readSession();if(!s||!s.access_token||!s.userId||!['office','field'].includes(s.role)||s.userId!==auth?.userId){generation++;$('cards').replaceChildren();$('stats').replaceChildren();location.replace('index.html');return false}return true}
+function guard(){const s=CTRAuth.readSession();if(!s||!s.access_token||!s.userId||!['office','field','admin'].includes(s.role)||s.userId!==auth?.userId){generation++;$('cards').replaceChildren();$('stats').replaceChildren();location.replace('index.html');return false}return true}
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
 function count(rows){return {total:rows.length,done:rows.filter(r=>r.done).length,marked:rows.filter(r=>r.marked).length}}
 const auditPrefs=new Map();
