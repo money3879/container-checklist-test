@@ -4216,24 +4216,7 @@ function backToEdit() {
 }
 
 function confirmManifestWarnings(warnings) {
-  return new Promise(resolve => {
-    const dialog = document.createElement('dialog');
-    dialog.style.cssText = 'width:min(560px,90vw);max-height:75vh;position:fixed;inset:8vh 0 auto 0;margin:0 auto;transform:none;overflow:auto;box-sizing:border-box;padding:24px;border:1px solid #aaa;border-radius:12px;color:#222;background:#fff';
-    const heading = document.createElement('h2'); heading.textContent = '艙單資料驗證結果';
-    const summary = document.createElement('p'); summary.textContent = `共有 ${warnings.length} 項警告，請核對後再匯出。`;
-    const list = document.createElement('ul'); list.style.cssText='max-height:45vh;overflow:auto;padding-left:24px;color:#92400e';
-    warnings.forEach(message=>{const li=document.createElement('li');li.textContent=message;list.append(li);});
-    const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:12px;margin-top:20px;flex-wrap:wrap';
-    const back=document.createElement('button'), proceed=document.createElement('button');
-    back.textContent='返回修正';proceed.textContent='確認並繼續匯出';
-    for(const b of [back,proceed]) {b.type='button';b.style.cssText='padding:10px 14px;border:1px solid #aaa;border-radius:6px;cursor:pointer';}
-    proceed.style.background='#1d4ed8';proceed.style.color='#fff';
-    const finish=value=>{dialog.remove();resolve(value);};
-    back.onclick=()=>finish(false);proceed.onclick=()=>finish(true);
-    dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
-    actions.append(back,proceed);dialog.append(heading,summary,list,actions);document.body.append(dialog);
-    if(typeof dialog.showModal==='function'){dialog.showModal();back.focus();}else{dialog.remove();resolve(confirm(warnings.join('\n')+'\n確認並繼續匯出？'));}
-  });
+  return window.confirm('艙單資料驗證結果\n共有 ' + warnings.length + ' 項警告，請核對後再匯出。\n\n' + warnings.map((message, i) => (i + 1) + '. ' + message).join('\n') + '\n\n按確定繼續匯出，按取消返回修正。');
 }
 
 async function exportManifest() {
