@@ -53,3 +53,15 @@ html.ctr-modal-locked [inert]{pointer-events:none!important;}
 html.is-android #dlg-toggle .dlg-btns { flex-wrap:nowrap; gap:6px; }
 html.is-android #dlg-toggle .dlg-btns button { white-space:nowrap!important; overflow-wrap:normal!important; word-break:keep-all!important; min-width:0; padding-left:6px; padding-right:6px; letter-spacing:0; }
 html.is-android #dlg-toggle .dlg-box { width:min(360px,calc(100vw - 20px)); }
+
+/* Desktop checklist: keep toggle action labels on one line, as on Android. */
+@media (hover: hover) and (pointer: fine) {
+  html:not(.is-ios) #dlg-toggle .dlg-btns { flex-wrap:nowrap; gap:6px; }
+  html:not(.is-ios) #dlg-toggle .dlg-btns button { white-space:nowrap!important; overflow-wrap:normal!important; word-break:keep-all!important; min-width:0; padding-left:6px; padding-right:6px; letter-spacing:0; }
+  html:not(.is-ios) #dlg-toggle .dlg-box { width:min(360px,calc(100vw - 20px)); max-width:360px; }
+}
+/* Checklist rows: neutral base and no transient row tint on non-iOS devices.
+   Preserve explicit search, duplicate and marked states. */
+html:not(.is-ios) #tbody tr:not(.hl),html:not(.is-ios) #tbody tr:not(.hl):active { background:#fff; }
+html:not(.is-ios) #tbody tr:not(.hl)>td:not(.td-marked):not(.td-dup-cno) { background:#fff; }
+html:not(.is-ios) #tbody tr { -webkit-tap-highlight-color:transparent; }
