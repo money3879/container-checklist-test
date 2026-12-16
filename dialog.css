@@ -49,19 +49,10 @@ html.ctr-modal-locked [inert]{pointer-events:none!important;}
   .import-overlay button:focus,.import-overlay button:focus-visible { outline: none !important; }
 }
 
-/* Android checklist: keep all toggle action labels on one line. */
-html.is-android #dlg-toggle .dlg-btns { flex-wrap:nowrap; gap:6px; }
-html.is-android #dlg-toggle .dlg-btns button { white-space:nowrap!important; overflow-wrap:normal!important; word-break:keep-all!important; min-width:0; padding-left:6px; padding-right:6px; letter-spacing:0; }
-html.is-android #dlg-toggle .dlg-box { width:min(360px,calc(100vw - 20px)); }
 
-/* Desktop checklist: keep toggle action labels on one line, as on Android. */
-@media (hover: hover) and (pointer: fine) {
-  html:not(.is-ios) #dlg-toggle .dlg-btns { flex-wrap:nowrap; gap:6px; }
-  html:not(.is-ios) #dlg-toggle .dlg-btns button { white-space:nowrap!important; overflow-wrap:normal!important; word-break:keep-all!important; min-width:0; padding-left:6px; padding-right:6px; letter-spacing:0; }
-  html:not(.is-ios) #dlg-toggle .dlg-box { width:min(360px,calc(100vw - 20px)); max-width:360px; }
-}
-/* Checklist rows: neutral base and no transient row tint on non-iOS devices.
-   Preserve explicit search, duplicate and marked states. */
-html:not(.is-ios) #tbody tr:not(.hl),html:not(.is-ios) #tbody tr:not(.hl):active { background:#fff; }
-html:not(.is-ios) #tbody tr:not(.hl)>td:not(.td-marked):not(.td-dup-cno) { background:#fff; }
-html:not(.is-ios) #tbody tr { -webkit-tap-highlight-color:transparent; }
+/* Checklist toggle dialog: single-line action labels on every device. */
+#dlg-toggle .dlg-box { width: min(380px, calc(100vw - 24px)) !important; max-width: none !important; padding-inline: 12px !important; }
+#dlg-toggle .ctr-dialog-footer { padding-inline: 0 !important; }
+#dlg-toggle .dlg-btns { display:flex!important; flex-wrap:nowrap!important; gap:6px!important; }
+#dlg-toggle .dlg-btns button { flex:1 0 auto!important; min-width:max-content!important; white-space:nowrap!important; overflow-wrap:normal!important; word-break:normal!important; padding-inline:8px!important; letter-spacing:0!important; }
+@media(max-width:340px){#dlg-toggle .dlg-btns button{font-size:.82rem!important;padding-inline:5px!important}#dlg-toggle .dlg-btns{gap:4px!important}}
