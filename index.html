@@ -115,7 +115,7 @@ body {
     <div class="field"><label for="force-new">新密碼（至少8個字元）</label><input type="password" id="force-new" autocomplete="new-password"></div>
     <div class="field"><label for="force-repeat">確認新密碼</label><input type="password" id="force-repeat" autocomplete="new-password"></div>
     <button class="login-btn" id="force-submit" onclick="forceChange()">確認修改密碼</button>
-    <button type="button" onclick="CTRAuth.logout()">登出</button>
+    <button type="button" class="login-btn" id="force-logout" style="display:block;width:100%;margin-top:10px" onclick="CTRAuth.logout()">登出</button>
   </section>
 
   <div class="error-msg" id="error-msg"></div>
