@@ -2213,8 +2213,8 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
     api.setValue(`E${row}`,it.trackNo || '');
 
     // F:G 是 Template 原本的公式，不能改成一般文字。
-    const formula=`T${row}&"  "&E${row}&"/"&U${row}&"/"&V${row}&"/"&P${row}`;
-    const formulaResult=`${it.cargoDescription || 'EXPRESS PACKAGE'}  ${it.trackNo || ''}/${it.mappedType || ''}/${it.unloadingMethod || '2'}/${it.sealNumRaw || ''}`;
+    const formula=`T${row}&"\n"&E${row}&"/"&U${row}&"/"&V${row}&"/"&P${row}`;
+    const formulaResult=`${it.cargoDescription || 'EXPRESS PACKAGE'}\n${it.trackNo || ''}/${it.mappedType || ''}/${it.unloadingMethod || '2'}/${it.sealNumRaw || ''}`;
     api.setFormula(`F${row}`,`=${formula}`,formulaResult);
 
     api.setValue(`H${row}`,`R:${loc}\nT:KNH0010W\nL:CNXMN`);
@@ -3381,7 +3381,7 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
       const manifestApi = sheetApi(reserveXml.get('進口艙單印1份'));
       manifestApi.setFormula(
         `F${mr}`,
-        `=T${mr}&"  "&E${mr}&"/"&U${mr}&"/"&V${mr}&"/"&P${mr}`,
+        `=T${mr}&"\n"&E${mr}&"/"&U${mr}&"/"&V${mr}&"/"&P${mr}`,
         ''
       );
     }
@@ -3494,7 +3494,7 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
     const r = finalManifestRows[i];
     finalManifestApi.setFormula(
       `F${r}`,
-      `=T${r}&"  "&E${r}&"/"&U${r}&"/"&V${r}&"/"&P${r}`,
+      `=T${r}&"\n"&E${r}&"/"&U${r}&"/"&V${r}&"/"&P${r}`,
       ''
     );
   }
@@ -3590,7 +3590,7 @@ async function buildManifestXlsx(loc, itemsOverride = null) {
     const ar = finalAppRows[i];
     const cr = finalCargoRows[i];
 
-    assertFormula(finalManifestXml, `F${mr}`, `=T${mr}&"  "&E${mr}&"/"&U${mr}&"/"&V${mr}&"/"&P${mr}`);
+    assertFormula(finalManifestXml, `F${mr}`, `=T${mr}&"\n"&E${mr}&"/"&U${mr}&"/"&V${mr}&"/"&P${mr}`);
     assertFormula(finalT1Xml, `A${tr}`, `=進口艙單印1份!B${mr}`);
     assertFormula(finalT1Xml, `B${tr}`, `=進口艙單印1份!A${mr}`);
     assertFormula(finalT1Xml, `D${tr}`, `=進口艙單印1份!E${mr}`);
