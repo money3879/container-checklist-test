@@ -521,7 +521,7 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
 
 <style>
 #tbody .editable { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none }
-#rowEditor { margin:auto; padding:0; width:min(92vw,410px); max-height:90dvh; border:0; border-radius:15px; color:#17304a; box-shadow:0 16px 60px #00163240 }
+#rowEditor { margin:auto; padding:0; width:min(92vw,410px); max-height:90vh; max-height:90dvh; overflow-y:auto; overscroll-behavior:contain; border:0; border-radius:15px; color:#17304a; box-shadow:0 16px 60px #00163240 }
 #rowEditor::backdrop { background:#071c3580 }
 #rowEditor section { padding:18px }
 #rowEditor h3 { margin:0 0 10px; font-size:18px; overflow-wrap:anywhere }
@@ -531,8 +531,9 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
 #rowEditor input,#rowEditor select { display:block; width:100%; margin-top:4px; font-size:16px; padding:9px; border:1px solid #b9cada; background:white; color:#152c41; border-radius:7px }
 #rowEditor button { font-size:16px; padding:12px; border:none; border-radius:8px; color:white; background:#1759a3; cursor:pointer; width:100% }
 #rowEditor button:disabled {opacity:.5}
-#rowEditor footer {display:flex; gap:10px}
-#rowEditor #editCancel { background:#eaf0f6; color:#254460 }
+#rowEditor footer {display:flex; gap:10px; position:sticky; bottom:0; padding:8px 0; background:white}
+#rowEditor #menuCancel { margin-top:10px }
+#rowEditor #editCancel, #rowEditor #menuCancel { background:#eaf0f6; color:#254460 }
 #rowEditor small { color:#85500a; font-size:14px }
 #rowEditor output {color:#aa2732; font-size:14px}
 </style>
@@ -540,14 +541,15 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
  <section>
   <h3 id="editTitle"></h3>
   <button id="editStart">編輯貨櫃資料</button>
+  <button type="button" id="menuCancel">取消</button>
   <form id="editForm" hidden>
    <label>國際櫃號<input name="cno" required></label>
-   <label>海關封條<input name="esn"></label>
+   <label>第一組海關封條<input name="esn"></label>
    <label>第二組海關封條（選填）<input name="esn2"></label>
    <label>大陸封條<input name="seal"></label>
    <label>卸存地<select name="loc"></select></label>
    <label>尺寸<select name="size"></select></label>
-   <small>修改儲存後，這筆貨櫃將回到未對單，並保留標記。</small>
+   <small>修改儲存後，這筆貨櫃將回到未對單，並取消櫃號標記。</small>
    <output aria-live="polite"></output>
    <footer><button type="button" id="editCancel">取消</button><button id="editSave">儲存</button></footer>
   </form>
@@ -945,6 +947,17 @@ const editMessage=editForm.querySelector('output');
 const editKeys=['cno','esn','esn2','seal','loc','size'];
 const canEditRow=()=>['admin','office'].includes(CTRAuth.readSession()?.role);
 const sameDetails=(a,b)=>!!a && !!b && editKeys.every(k=>String(a[k]??'')===String(b[k]??''));
+// 相容舊航次同一儲存格內以換行分隔的兩個封條，保留原始順序。
+function customsSeals(first,second){
+  const esn=String(first??'').trim(), esn2=String(second??'').trim();
+  const lines=esn.split(/[\r\n]+/).map(x=>x.trim()).filter(Boolean);
+  if(lines.length===2 && (!esn2 || esn2===lines[1]))return {esn:lines[0],esn2:lines[1]};
+  return {esn,esn2};
+}
+function editorValues(row){
+  return {...row,...customsSeals(row.esn,row.esn2),size:String(row.size??'').trim()||'20GP'};
+}
+const menuCancel=document.getElementById('menuCancel');
 let editing=null, editSaving=false;
 function bindRow(tr,r){
   tr.addEventListener('click',()=>{if(!editor.open)askToggle(r.id)});
@@ -956,7 +969,7 @@ function bindRow(tr,r){
     if(workBusy || manualAdding)return toast('同步中，請稍候','warn');
     editing={session:sbSessionId,row:{...r}};
     document.getElementById('editTitle').textContent=r.cno;
-    startEdit.hidden=false;editForm.hidden=true;
+    menuCancel.hidden=startEdit.hidden=false;editForm.hidden=true;
     editor.showModal();
   }
   tr.addEventListener('contextmenu',e=>{
@@ -980,19 +993,19 @@ function bindRow(tr,r){
 }
 function dismissEditor(){if(!editSaving){editing=null;editor.close()}}
 editor.addEventListener('cancel',e=>{e.preventDefault();dismissEditor()});
-editor.addEventListener('click',e=>{if(e.target===editor)dismissEditor()});
+menuCancel.onclick=dismissEditor;
 document.getElementById('editCancel').onclick=dismissEditor;
 startEdit.onclick=async()=>{
   const current=editing;
   if(!current || !canEditRow())return dismissEditor();
-  const r=current.row, controls=editForm.elements;
-  startEdit.hidden=true;editForm.hidden=false;
+  const r=editorValues(current.row), controls=editForm.elements;
+  menuCancel.hidden=startEdit.hidden=true;editForm.hidden=false;
   document.getElementById('editTitle').textContent='編輯貨櫃資料 · '+r.cno;
   for(const k of editKeys.slice(0,4))controls[k].value=r[k]??'';
   const sizes=controls.namedItem('size');
-  sizes.replaceChildren(...Array.from(document.getElementById('m-size').options,o=>new Option(o.text,o.value)));
+  sizes.replaceChildren(...Array.from(document.getElementById('m-size').options).filter(o=>o.value).map(o=>new Option(o.text,o.value)));
   if(r.size && !Array.from(sizes.options).some(o=>o.value===r.size))sizes.add(new Option(r.size,r.size));
-  sizes.value=r.size||'';
+  sizes.value=r.size;
   const loc=controls.loc;
   loc.replaceChildren(new Option(r.loc||'未指定',r.loc||''));
   loc.value=r.loc||'';
@@ -1011,23 +1024,26 @@ editForm.onsubmit=async e=>{
   if(!editing || submitEdit.disabled || editSaving || workBusy || manualAdding)return;
   const {session,row}=editing;
   if(!canEditRow() || session!==sbSessionId)return dismissEditor();
+  const initial=editorValues(row);
   const values=Object.fromEntries(new FormData(editForm));
-  for(const k of editKeys)if(values[k]!==String(row[k]??'')){
+  for(const k of editKeys)if(values[k]!==String(initial[k]??'')){
     values[k]=values[k].trim();
     if(['cno','esn','esn2'].includes(k))values[k]=values[k].toUpperCase();
   }
   if(!values.cno.trim())return editMessage.value='請輸入國際櫃號';
-  if(sameDetails(row,values)){dismissEditor();return toast('資料未變更')}
+  if(sameDetails(initial,values)){dismissEditor();return toast('資料未變更')}
+  // 僅顯示預設尺寸，修改其他欄位時不改寫原本的空白尺寸。
+  if(values.size===initial.size)values.size=row.size??'';
   editSaving=workBusy=submitEdit.disabled=true;workEpoch++;
   editMessage.value='儲存中…';
   try{
     const remote=await readSession(session);
     const item=remote?.rows.find(x=>x.id===row.id);
-    if(remote?.date!==todayStr() || !sameDetails(item,row) || !!item.done!==!!row.done)
+    if(remote?.date!==todayStr() || !sameDetails(item,row) || !!item.done!==!!row.done || !!item.marked!==!!row.marked)
       throw Error('資料已變更，請取消後重新開啟。');
     if(remote.rows.some(x=>x.id!==row.id && String(x.cno).trim().toUpperCase()===values.cno.toUpperCase()))
       throw Error('此航次已有相同國際櫃號');
-    const merged=remote.rows.map(x=>x===item?{...x,...values,done:false}:x);
+    const merged=remote.rows.map(x=>x===item?{...x,...values,done:false,marked:false}:x);
     const [saved]=await sessionRequest('?id=eq.'+encodeURIComponent(session)+'&updated_at=eq.'+encodeURIComponent(remote.updated_at),'PATCH',{
       rows:merged,updated_by:window._currentUser+'|已編輯貨櫃|'+deviceId,updated_at:new Date().toISOString()
     });
@@ -1298,11 +1314,12 @@ const FIELDS = [
   { key:'size', label:'貨櫃尺寸',   hints:['尺寸','size','type','箱型'] },
 ];
 
+function secondSealHeader(h){return /^ps|封條.*[2２]|第[二2２].*封|^esn\s*2$/i.test(h.trim())}
 function buildMap() {
   const tbody = document.getElementById('cmap-body');
   tbody.replaceChildren();
   FIELDS.forEach(f => {
-    const auto = xlsH.find(h => f.hints.some(ht => h.toLowerCase().includes(ht.toLowerCase()))) || '';
+    const auto = xlsH.find(h => (f.key!=='esn' || !secondSealHeader(h)) && f.hints.some(ht => h.toLowerCase().includes(ht.toLowerCase()))) || '';
     const tr = document.createElement('tr');
     const labelCell = document.createElement('td');
     labelCell.textContent = f.label;
@@ -1315,7 +1332,7 @@ function buildMap() {
       const option = document.createElement('option');
       option.value = header;
       option.textContent = header;
-      if (header === auto) option.selected = true;
+      if (header === auto && select.selectedIndex <= 0) option.selected = true;
       select.appendChild(option);
     });
     selectCell.appendChild(select);
@@ -1330,12 +1347,13 @@ async function doImport() {
   const map = {};
   FIELDS.forEach(f => {
     const v = document.getElementById(`mp-${f.key}`).value;
-    if (v && v !== '（略過）') map[f.key] = xlsH.indexOf(v);
+    if (v && v !== '（略過）') map[f.key] = document.getElementById(`mp-${f.key}`).selectedIndex-1;
   });
   if (map.cno === undefined) { toast('請對應「國際櫃號」欄位', 'warn'); return; }
 
   // 自動找 PS 封條欄（不在 FIELDS 裡，自動偵測）
-  const psIdx = xlsH.findIndex(h => /^ps/i.test(h.trim()) || /封條.*2|第二.*封/i.test(h));
+  const psIdx=xlsH.findIndex((h,i)=>i!==map.esn && (secondSealHeader(h) ||
+    (map.esn!==undefined && h.trim()===xlsH[map.esn].trim() && /海關封條|ESN/i.test(h))));
   const imp = xlsD
     .filter(row => String(row[map.cno]||'').trim())
     .map((row, i) => ({
@@ -1343,8 +1361,8 @@ async function doImport() {
       done: false,
       seq:  map.seq  !== undefined ? String(row[map.seq]||'').trim() : '',
       cno:  String(row[map.cno]||'').trim().toUpperCase(),
-      esn:  map.esn  !== undefined ? String(row[map.esn]||'').trim().toUpperCase() : '',
-      esn2: psIdx >= 0 ? String(row[psIdx]||'').trim().toUpperCase() : '',
+      ...customsSeals(map.esn!==undefined ? String(row[map.esn]??'').toUpperCase() : '',
+                      psIdx>=0 ? String(row[psIdx]??'').toUpperCase() : ''),
       seal: map.seal !== undefined ? String(row[map.seal]||'').trim() : '',
       loc:  map.loc  !== undefined ? String(row[map.loc]||'').trim().toUpperCase() : '',
       size: map.size !== undefined ? String(row[map.size]||'').trim() : '',
