@@ -519,6 +519,40 @@ html.is-android #sync-status2 { white-space:normal !important; overflow:visible 
 
 <div class="toast" id="toast"></div>
 
+<style>
+#tbody .editable { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none }
+#rowEditor { margin:auto; padding:0; width:min(92vw,410px); max-height:90dvh; border:0; border-radius:15px; color:#17304a; box-shadow:0 16px 60px #00163240 }
+#rowEditor::backdrop { background:#071c3580 }
+#rowEditor section { padding:18px }
+#rowEditor h3 { margin:0 0 10px; font-size:18px; overflow-wrap:anywhere }
+#rowEditor form { display:grid; gap:10px }
+#rowEditor [hidden] { display:none }
+#rowEditor label { font-size:13px; font-weight:bold; min-width:0 }
+#rowEditor input,#rowEditor select { display:block; width:100%; margin-top:4px; font-size:16px; padding:9px; border:1px solid #b9cada; background:white; color:#152c41; border-radius:7px }
+#rowEditor button { font-size:16px; padding:12px; border:none; border-radius:8px; color:white; background:#1759a3; cursor:pointer; width:100% }
+#rowEditor button:disabled {opacity:.5}
+#rowEditor footer {display:flex; gap:10px}
+#rowEditor #editCancel { background:#eaf0f6; color:#254460 }
+#rowEditor small { color:#85500a; font-size:14px }
+#rowEditor output {color:#aa2732; font-size:14px}
+</style>
+<dialog id="rowEditor" aria-labelledby="editTitle">
+ <section>
+  <h3 id="editTitle"></h3>
+  <button id="editStart">編輯貨櫃資料</button>
+  <form id="editForm" hidden>
+   <label>國際櫃號<input name="cno" required></label>
+   <label>海關封條<input name="esn"></label>
+   <label>第二組海關封條（選填）<input name="esn2"></label>
+   <label>大陸封條<input name="seal"></label>
+   <label>卸存地<select name="loc"></select></label>
+   <label>尺寸<select name="size"></select></label>
+   <small>修改儲存後，這筆貨櫃將回到未對單，並保留標記。</small>
+   <output aria-live="polite"></output>
+   <footer><button type="button" id="editCancel">取消</button><button id="editSave">儲存</button></footer>
+  </form>
+ </section>
+</dialog>
 <script src="./auth.js"></script>
 <script src="./pwa-client.js" defer></script>
 <script>
@@ -662,6 +696,9 @@ function showVoyages(list) {
   if(!list.length) el.options[0].text='尚未匯入航次資訊';
 }
 function applySession(session, reset=false) {
+  const stale=id=>id!=null && !sameDetails(rows.find(r=>r.id===id),session?.rows?.find(r=>r.id===id));
+  if(stale(lastCh?.id))lastCh=null;
+  if(stale(pendingId)){closeToggle();pendingId=null}
   sbSessionId=session?.id || null; workDate=session?.date || todayStr();
   sbLastUpdatedAt=session?.updated_at || null; rows=session?.rows || [];
   if(reset){ pendingId=null; lastCh=null; closeToggle(); closeReset(); qStr=''; document.getElementById('q').value=''; filt='all'; document.querySelectorAll('.ftab').forEach((t,i)=>t.classList.toggle('active',i===0)); }
@@ -712,12 +749,13 @@ async function sbUploadFull(imp,voyage) {
 // 只合併本次操作的欄位，並以 updated_at 防止覆蓋其他裝置的更新。
 async function sbDebouncedUpdate(actionLabel='已更新', changes=[]) {
   const id=sbSessionId; if(!id)return;
+  const original=new Map(rows.map(r=>[r.id,r]));
   workBusy=true; workEpoch++; showSyncStatus('☁️ 同步中…');
   try {
     for(let attempt=0;attempt<3;attempt++){
       const remote=await readSession(id); if(!remote) throw new Error('航次已刪除');
       const merged=remote.rows.map(r=>{const c=changes.find(x=>x.id===r.id);return c?{...r,...c}:r;});
-      if(changes.some(c=>!remote.rows.some(r=>r.id===c.id))) throw new Error('貨櫃資料已變更，請重新操作');
+      if(changes.some(c=>!remote.rows.some(r=>r.id===c.id && sameDetails(original.get(c.id),r)))) throw new Error('貨櫃資料已變更，請重新操作');
       const saved=(await sessionRequest(`?id=eq.${id}&updated_at=eq.${encodeURIComponent(remote.updated_at)}`,'PATCH',{rows:merged,updated_by:`${window._currentUser||''}|${actionLabel}|${deviceId}`,updated_at:new Date().toISOString()}))[0];
       if(saved){applySession(saved);showSyncStatus('☁️ '+actionLabel);return;}
     }
@@ -820,7 +858,7 @@ function render() {
     const tr = document.createElement('tr');
     tr.id = `r${r.id}`;
     if (r.done) tr.classList.add('done');
-    tr.addEventListener('click', () => askToggle(r.id));
+    bindRow(tr,r);
 
     const cnoCell = document.createElement('td');
     if (r.marked) cnoCell.classList.add('td-marked');
@@ -900,6 +938,106 @@ function render() {
    — askToggle opens dialog
    — doToggle executes, uses local var not global
 ══════════════════════════════ */
+// 單櫃編輯。以開啟時的資料比對雲端，避免用舊畫面覆蓋別人的修改。
+const editor=document.getElementById('rowEditor'), editForm=document.getElementById('editForm');
+const startEdit=document.getElementById('editStart'), submitEdit=document.getElementById('editSave');
+const editMessage=editForm.querySelector('output');
+const editKeys=['cno','esn','esn2','seal','loc','size'];
+const canEditRow=()=>['admin','office'].includes(CTRAuth.readSession()?.role);
+const sameDetails=(a,b)=>!!a && !!b && editKeys.every(k=>String(a[k]??'')===String(b[k]??''));
+let editing=null, editSaving=false;
+function bindRow(tr,r){
+  tr.addEventListener('click',()=>{if(!editor.open)askToggle(r.id)});
+  if(!canEditRow())return;
+  tr.classList.add('editable');
+  tr.title='右鍵或長按編輯貨櫃資料';
+  function openMenu(){
+    if(editor.open || !tr.isConnected || !canEditRow() || !sbSessionId)return;
+    if(workBusy || manualAdding)return toast('同步中，請稍候','warn');
+    editing={session:sbSessionId,row:{...r}};
+    document.getElementById('editTitle').textContent=r.cno;
+    startEdit.hidden=false;editForm.hidden=true;
+    editor.showModal();
+  }
+  tr.addEventListener('contextmenu',e=>{
+    e.preventDefault();
+    if(e.pointerType!=='touch' && !e.sourceCapabilities?.firesTouchEvents)openMenu();
+  });
+  let timer,x,y,held=false;
+  const cancel=()=>{clearTimeout(timer);document.removeEventListener("scroll",cancel,true)};
+  tr.addEventListener('touchstart',e=>{
+    cancel(); held=false;
+    if(e.touches.length!==1)return;
+    x=e.touches[0].clientX;y=e.touches[0].clientY;
+    document.addEventListener("scroll",cancel,true);
+    timer=setTimeout(()=>{cancel();held=true;openMenu()},600);
+  },{passive:true});
+  tr.addEventListener('touchmove',e=>{
+    if(e.touches.length!==1 || Math.hypot(e.touches[0].clientX-x,e.touches[0].clientY-y)>9)cancel();
+  },{passive:true});
+  tr.addEventListener('touchcancel',cancel);
+  tr.addEventListener('touchend',e=>{cancel();if(held && e.cancelable)e.preventDefault()},{passive:false});
+}
+function dismissEditor(){if(!editSaving){editing=null;editor.close()}}
+editor.addEventListener('cancel',e=>{e.preventDefault();dismissEditor()});
+editor.addEventListener('click',e=>{if(e.target===editor)dismissEditor()});
+document.getElementById('editCancel').onclick=dismissEditor;
+startEdit.onclick=async()=>{
+  const current=editing;
+  if(!current || !canEditRow())return dismissEditor();
+  const r=current.row, controls=editForm.elements;
+  startEdit.hidden=true;editForm.hidden=false;
+  document.getElementById('editTitle').textContent='編輯貨櫃資料 · '+r.cno;
+  for(const k of editKeys.slice(0,4))controls[k].value=r[k]??'';
+  const sizes=controls.namedItem('size');
+  sizes.replaceChildren(...Array.from(document.getElementById('m-size').options,o=>new Option(o.text,o.value)));
+  if(r.size && !Array.from(sizes.options).some(o=>o.value===r.size))sizes.add(new Option(r.size,r.size));
+  sizes.value=r.size||'';
+  const loc=controls.loc;
+  loc.replaceChildren(new Option(r.loc||'未指定',r.loc||''));
+  loc.value=r.loc||'';
+  submitEdit.disabled=true;editMessage.value='讀取卸存地…';
+  try{
+    const res=await fetch(SB_URL+'/rest/v1/locations?select=location_code,location_display_name&order=location_code');
+    if(!res.ok)throw Error();
+    const places=await res.json();
+    if(current!==editing)return;
+    for(const p of places)if(p.location_code!==r.loc)loc.add(new Option([p.location_code,p.location_display_name].filter(Boolean).join(' · '),p.location_code));
+    editMessage.value='';submitEdit.disabled=false;
+  }catch{if(current===editing)editMessage.value='無法載入卸存地，請取消後重試。'}
+};
+editForm.onsubmit=async e=>{
+  e.preventDefault();
+  if(!editing || submitEdit.disabled || editSaving || workBusy || manualAdding)return;
+  const {session,row}=editing;
+  if(!canEditRow() || session!==sbSessionId)return dismissEditor();
+  const values=Object.fromEntries(new FormData(editForm));
+  for(const k of editKeys)if(values[k]!==String(row[k]??'')){
+    values[k]=values[k].trim();
+    if(['cno','esn','esn2'].includes(k))values[k]=values[k].toUpperCase();
+  }
+  if(!values.cno.trim())return editMessage.value='請輸入國際櫃號';
+  if(sameDetails(row,values)){dismissEditor();return toast('資料未變更')}
+  editSaving=workBusy=submitEdit.disabled=true;workEpoch++;
+  editMessage.value='儲存中…';
+  try{
+    const remote=await readSession(session);
+    const item=remote?.rows.find(x=>x.id===row.id);
+    if(remote?.date!==todayStr() || !sameDetails(item,row) || !!item.done!==!!row.done)
+      throw Error('資料已變更，請取消後重新開啟。');
+    if(remote.rows.some(x=>x.id!==row.id && String(x.cno).trim().toUpperCase()===values.cno.toUpperCase()))
+      throw Error('此航次已有相同國際櫃號');
+    const merged=remote.rows.map(x=>x===item?{...x,...values,done:false}:x);
+    const [saved]=await sessionRequest('?id=eq.'+encodeURIComponent(session)+'&updated_at=eq.'+encodeURIComponent(remote.updated_at),'PATCH',{
+      rows:merged,updated_by:window._currentUser+'|已編輯貨櫃|'+deviceId,updated_at:new Date().toISOString()
+    });
+    if(!saved)throw Error('其他裝置剛更新航次，請重試。');
+    applySession(saved);editSaving=false;dismissEditor();
+    showSyncStatus('☁️ 已編輯貨櫃');toast(values.cno+' 已儲存，請重新對單');
+  }catch(err){editMessage.value=err.message;sbLastUpdatedAt=null}
+  finally{editSaving=workBusy=submitEdit.disabled=false;if(!sbLastUpdatedAt)sbPollUpdates()}
+};
+
 function askToggle(id) {
   const r = rows.find(x => x.id === id);
   if (!r) return;
